@@ -1,0 +1,22 @@
+[project]
+name = "triad-bluff"
+version = "0.1.0"
+description = "Triad Bluff v1 evaluator and deterministic game engine"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+server = ["fastapi>=0.115", "uvicorn>=0.30"]
+dev = ["pytest>=8", "jsonschema>=4", "ruff>=0.9"]
+
+[project.scripts]
+triad-bluff = "triad_bluff.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"

@@ -1,0 +1,7 @@
+{
+  "source_repositories": ["/Users/pixel/UNO", "/Users/pixel/unoSDK", "/Users/pixel/unoEngine"],
+  "adapted_patterns": ["newline JSON lifecycle", "checkpoint bounds", "seat rotation", "local process cleanup", "benchmark reports"],
+  "replaced": ["UNO cards", "UNO state machine", "enumerated action IDs", "UNO visibility", "UNO strategies"],
+  "excluded": [".git", ".venv", "node_modules", "caches", "secrets", "databases", "generated reports"],
+  "authoritative_contract": "Bluff/src/triad_bluff/protocol.py and Bluff/src/triad_bluff/schemas"
+}
