@@ -1,16 +1,156 @@
-"""Bounded evaluation worker façade; scheduling/admission remain explicit."""
+"""Bounded threaded execution of independent four-agent matches."""
 
 from __future__ import annotations
 
-from .resources import HostAdmission
+import math
+import re
+from collections.abc import Iterable, Iterator
+from contextlib import closing
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from .concurrency import bounded_map
+from .engine import GameConfig
+from .local_runner import RunnerResult
+from .match_worker import run_match
+from .replay import atomic_write_json, organizer_trace
+from .resources import HostAdmission, ResourceLimits
+from .store import Store
+
+
+@dataclass(frozen=True)
+class MatchJob:
+    game_id: str
+    seed: int
+    commands: dict[int, list[str] | str]
+    config: GameConfig | None = None
+    backend: str = "docker"
+    trusted_development: bool = False
+    timeout: float = 5.0
+    gpu: bool = False
+
+
+@dataclass
+class MatchExecution:
+    game_id: str
+    result: RunnerResult | None
+    error: str | None = None
 
 
 class Worker:
-    def __init__(self, admission: HostAdmission | None = None) -> None:
-        self.admission = admission or HostAdmission(1)
+    def __init__(
+        self,
+        admission: HostAdmission | None = None,
+        concurrency: int = 1,
+        host_cpus: float = 9.0,
+        host_ram_gib: float = 50.0,
+        host_gpu_gib: float = 48.0,
+    ) -> None:
+        self.admission = admission or HostAdmission(concurrency)
+        self.host_cpus = host_cpus
+        self.host_ram_gib = host_ram_gib
+        self.host_gpu_gib = host_gpu_gib
+        if any(
+            not math.isfinite(value) or value < 0
+            for value in (host_cpus, host_ram_gib, host_gpu_gib)
+        ):
+            raise ValueError("host capacities must be finite and non-negative")
 
     def can_start(self) -> bool:
         return self.admission.acquire()
 
     def finish(self) -> None:
         self.admission.release()
+
+    def _check_capacity(self, gpu: bool = False) -> None:
+        limits = ResourceLimits()
+        count = self.admission.capacity * 4
+        if count * limits.cpu > self.host_cpus:
+            raise ValueError(f"concurrent games need {count * limits.cpu:g} CPUs")
+        if count * limits.ram_bytes / 1024**3 > self.host_ram_gib:
+            raise ValueError("concurrent games exceed the host RAM budget")
+        if gpu and count * limits.gpu_bytes / 1024**3 > self.host_gpu_gib:
+            raise ValueError("concurrent games exceed the host GPU budget")
+
+    def _execute(self, job: MatchJob) -> MatchExecution:
+        self.admission.acquire_blocking()
+        try:
+            if not math.isfinite(job.timeout) or job.timeout <= 0:
+                raise ValueError("decision timeout must be finite and positive")
+            self._check_capacity(job.gpu)
+            result = run_match(
+                job.commands,
+                job.seed,
+                job.config,
+                timeout=job.timeout,
+                game_id=job.game_id,
+                backend=job.backend,
+                trusted_development=job.trusted_development,
+                gpu=job.gpu,
+                admission=self.admission,
+            )
+            return MatchExecution(job.game_id, result)
+        except Exception as exc:  # noqa: BLE001 - record one failed game and continue the batch
+            return MatchExecution(job.game_id, None, f"{type(exc).__name__}: {exc}")
+        finally:
+            self.admission.release()
+
+    def run(
+        self, jobs: Iterable[MatchJob], artifacts: Path | None = None
+    ) -> Iterator[MatchExecution]:
+        """Stream ordered results, holding at most capacity jobs/results in RAM.
+
+        Agent sessions and state belong to one match. Persistence happens on
+        the consuming thread, so SQLite connections never cross threads.
+        """
+        self._check_capacity()
+        seen: set[str] = set()
+
+        def checked() -> Iterator[MatchJob]:
+            for job in jobs:
+                if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", job.game_id):
+                    raise ValueError("game_id must be a safe, nonempty filename")
+                if job.game_id in seen:
+                    raise ValueError(f"duplicate game_id: {job.game_id}")
+                seen.add(job.game_id)
+                yield job
+
+        store = None
+        try:
+            if artifacts is not None:
+                artifacts.mkdir(parents=True, exist_ok=True)
+                store = Store(artifacts / "attempts.sqlite")
+            with closing(
+                bounded_map(self._execute, checked(), self.admission.capacity)
+            ) as results:
+                yield from self._persist(results, artifacts, store)
+        finally:
+            if store is not None:
+                store.db.close()
+
+    def _persist(
+        self,
+        results: Iterator[MatchExecution],
+        artifacts: Path | None,
+        store: Store | None,
+    ) -> Iterator[MatchExecution]:
+        for execution in results:
+            if store is not None:
+                store.record_attempt(execution.game_id)
+                if execution.result is None:
+                    store.record_attempt(execution.game_id, "infra-failed")
+                else:
+                    result = execution.result
+                    payload: dict[str, Any] = organizer_trace(result.state)
+                    payload.update(
+                        fallbacks=result.fallbacks,
+                        faults=result.faults,
+                        latencies=result.latencies,
+                    )
+                    path = artifacts / f"{execution.game_id}.json"
+                    atomic_write_json(path, payload)
+                    store.accept_result(
+                        execution.game_id, result.state.outcome.to_dict(), str(path)
+                    )
+            yield execution
