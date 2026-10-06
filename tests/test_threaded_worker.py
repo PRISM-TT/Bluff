@@ -96,8 +96,9 @@ def test_failure_releases_slot_and_other_games_continue(monkeypatch):
 
 
 def test_container_names_are_unique_and_capacity_is_checked():
-    first = docker_run_command("image", 0, ResourceLimits())
-    second = docker_run_command("image", 0, ResourceLimits())
+    image = "registry.example/team@sha256:" + "a" * 64
+    first = docker_run_command(image, 0, ResourceLimits())
+    second = docker_run_command(image, 0, ResourceLimits())
     assert first[first.index("--name") + 1] != second[second.index("--name") + 1]
     with pytest.raises(ValueError, match="CPUs"):
         list(Worker(concurrency=3).run([]))

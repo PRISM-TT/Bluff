@@ -1,4 +1,4 @@
-"""Bounded threaded execution of independent four-agent matches."""
+"""Bounded threaded execution of independent configured matches."""
 
 from __future__ import annotations
 
@@ -15,15 +15,16 @@ from .engine import GameConfig
 from .local_runner import RunnerResult
 from .match_worker import run_match
 from .replay import atomic_write_json, organizer_trace
-from .resources import HostAdmission, ResourceLimits
+from .resources import HostAdmission, ResourceLimits, ResourcePool
 from .store import Store
+from .submissions import ImageSubmission
 
 
 @dataclass(frozen=True)
 class MatchJob:
     game_id: str
     seed: int
-    commands: dict[int, list[str] | str]
+    commands: dict[int, list[str] | str | ImageSubmission]
     config: GameConfig | None = None
     backend: str = "docker"
     trusted_development: bool = False
@@ -46,16 +47,26 @@ class Worker:
         host_cpus: float = 9.0,
         host_ram_gib: float = 50.0,
         host_gpu_gib: float = 48.0,
+        resource_pool: ResourcePool | None = None,
+        policy: ResourceLimits | None = None,
+        runtime: dict[str, Any] | None = None,
+        host_scratch_gib: float = 10.0,
     ) -> None:
         self.admission = admission or HostAdmission(concurrency)
         self.host_cpus = host_cpus
         self.host_ram_gib = host_ram_gib
         self.host_gpu_gib = host_gpu_gib
+        self.resource_pool = resource_pool
+        self.policy = policy
+        self.runtime = dict(runtime or {})
         if any(
             not math.isfinite(value) or value < 0
             for value in (host_cpus, host_ram_gib, host_gpu_gib)
         ):
             raise ValueError("host capacities must be finite and non-negative")
+        self._docker_pool = resource_pool or ResourcePool(
+            host_cpus, int(host_ram_gib * 1024**3), int(host_scratch_gib * 1024**3)
+        )
 
     def can_start(self) -> bool:
         return self.admission.acquire()
@@ -63,9 +74,13 @@ class Worker:
     def finish(self) -> None:
         self.admission.release()
 
-    def _check_capacity(self, gpu: bool = False) -> None:
+    def _check_capacity(self, gpu: bool = False, players: int = 4) -> None:
+        # Docker tables use their inspected per-image requirements. The pool
+        # can admit fewer matches than the worker count when resources are busy.
+        if self.resource_pool is not None:
+            return
         limits = ResourceLimits()
-        count = self.admission.capacity * 4
+        count = self.admission.capacity * players
         if count * limits.cpu > self.host_cpus:
             raise ValueError(f"concurrent games need {count * limits.cpu:g} CPUs")
         if count * limits.ram_bytes / 1024**3 > self.host_ram_gib:
@@ -78,7 +93,13 @@ class Worker:
         try:
             if not math.isfinite(job.timeout) or job.timeout <= 0:
                 raise ValueError("decision timeout must be finite and positive")
-            self._check_capacity(job.gpu)
+            self._check_capacity(job.gpu, (job.config or GameConfig()).players)
+            options = dict(self.runtime)
+            if job.backend == "docker":
+                options.update(resource_pool=self._docker_pool, policy=self.policy)
+                options.setdefault(
+                    "init_timeout", (self.policy or ResourceLimits()).startup_seconds
+                )
             result = run_match(
                 job.commands,
                 job.seed,
@@ -89,6 +110,7 @@ class Worker:
                 trusted_development=job.trusted_development,
                 gpu=job.gpu,
                 admission=self.admission,
+                **options,
             )
             return MatchExecution(job.game_id, result)
         except Exception as exc:  # noqa: BLE001 - record one failed game and continue the batch

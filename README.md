@@ -29,10 +29,11 @@ PYTHONPATH=src python -m triad_bluff.cli match --backend local --trusted-develop
   --cmd "python3 /path/to/agent.py" --games 10000 --concurrency 2
 ```
 
-One `--cmd` runs that program in all four seats; repeat it four times to provide
-different seat programs. Each game starts its own four agent processes. For
-official Docker matches use `--backend docker` (the default) and one or four
-`--image` values containing frozen image references. Add `--gpu` for GPU games.
+One `--cmd` runs that program in every configured seat; repeat it once per seat
+to provide different programs. Each game starts its own agent processes. For
+official Docker matches use `--backend docker` (the default) and one image or one per seat
+using immutable image digests. GPU images need `--gpu` and measured
+`--gpu-device ID=GIB` allocations; devices are reserved exclusively.
 
 For a team tournament, create an organizer-only `entries.json` mapping team IDs
 to frozen Docker images, or to argv arrays for trusted local development:
@@ -47,10 +48,49 @@ PYTHONPATH=src python -m triad_bluff.cli evaluate --entries entries.json \
   --appearances 1000 --concurrency 2 --artifacts data/final
 ```
 
-With 40 entries this runs 10,000 scheduled games. The existing scheduler requires
-a multiple of four teams and appearances in multiples of four. See
+With 40 entries this runs 10,000 scheduled games. Team count need not be a
+multiple of the player count; total appearances must be divisible by it. Each
+team receives its exact appearance quota and balanced seat exposure. See
 [evaluation execution](docs/evaluation.md) for resource budgets and persistence.
 
 Baseline simulation also accepts `simulate --games 10000 --concurrency 2`.
 Those simulations share the Python interpreter; separate agent processes in
 protocol matches provide CPU parallelism.
+
+## Configurable Docker events
+
+`simulate`, `match`, and `evaluate` accept `--players 4..8`, `--decks 1..8`,
+and `--points` with one reward per finishing position. Four cards per batch
+remains the limit. Existing `--games`, `--concurrency`, and artifact persistence
+are preserved.
+
+For an official resumable tournament, edit the roster and host capacity in
+[examples/event.json](examples/event.json), pull the submitted image digests,
+and run:
+
+```bash
+PYTHONPATH=src python -m triad_bluff.cli event examples/event.json --output event-output
+```
+
+The event command uses the same bounded Worker and startup admission as
+`match` and `evaluate`. It inspects and preflights every image, reserves each
+table's declared resources, and persists a frozen schedule and accepted results.
+Set `host.lock_dir` to one common absolute directory for every dispatcher on
+that host; `match`/`evaluate` use the same directory via `--host-lock-dir`.
+Private outputs contain hidden hands and seeds. See the
+[event runtime guide](docs/event-runtime.md) for image contracts, resume,
+cleanup recovery, and hardware verification.
+
+The SDK and benchmark stay in the sibling `../bluffSDK` and `../bluffEngine`
+repositories. `tools/update_contracts.py` regenerates their contract copies
+and the bundled verification agents, writing LF bytes before recording hashes.
+Run it from this checkout after editing the organizer contract.
+
+CPU Docker rehearsal (six participants, parallel games and resume):
+
+```bash
+python evaluation/verify_cpu.py --output evaluation/docker-verification-cpu-new
+```
+
+This uses a temporary loopback registry and publishes no images externally.
+The CUDA fixture and `evaluation/verify_docker.py` require a Linux/NVIDIA host.
