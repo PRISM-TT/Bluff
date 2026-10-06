@@ -23,3 +23,17 @@ the latest public claim, and the challenge priority. It never sees another hand,
 the seed, internal card IDs, sealed votes, hidden pile faces, or fallback
 diagnostics. All eligible challengers are queried even after one has chosen to
 challenge; clockwise priority selects the challenger after the sealed window.
+
+Runtime 2 keeps wire protocol 1.0 and adds public configuration to
+`initialize.config` and `observation.game_config`: `players`, `decks`,
+`max_turns`, `position_points`, and `max_batch=4`. Missing player/deck counts
+in legacy fixtures default to four/one. Official images declare runtime 2
+labels and undergo lifecycle preflight.
+
+Messages are bounded to 4 MiB, checkpoints to 1 MiB, and retained stderr to
+10 MiB per process attempt. JSON values must be finite; duplicate keys,
+NaN/Infinity, and floating-point overflow are rejected. Writing a request and
+reading its reply share one deadline. Startup admission waits count toward
+the overall match deadline. Faulting agents get bounded restarts and receive
+their last accepted checkpoint; a fresh initializer cannot replace it.
+See [event runtime](event-runtime.md) for total stdout budgets and cleanup.

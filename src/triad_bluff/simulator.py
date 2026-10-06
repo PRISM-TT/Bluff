@@ -21,14 +21,18 @@ class SimulationResult:
         return self.state.outcome
 
 
-def run_game(seed: int = 0, agents: list[Any] | None = None,
-             config: engine.GameConfig | None = None,
-             game_id: str = "local") -> SimulationResult:
+def run_game(
+    seed: int = 0,
+    agents: list[Any] | None = None,
+    config: engine.GameConfig | None = None,
+    game_id: str = "local",
+) -> SimulationResult:
+    config = config or engine.GameConfig()
     agents = agents or []
-    if len(agents) != 4:
-        raise ValueError("exactly four agents are required")
+    if len(agents) != config.players:
+        raise ValueError("agent count must equal configured players")
     state = engine.new_game(config, seed)
-    fallbacks = {seat: 0 for seat in range(4)}
+    fallbacks = {seat: 0 for seat in range(config.players)}
     faults: list[dict[str, Any]] = []
     while state.outcome is None:
         decision = engine.next_decision(state)
@@ -37,7 +41,9 @@ def run_game(seed: int = 0, agents: list[Any] | None = None,
         observation = engine.observe(state, decision.seat)
         try:
             agent = agents[decision.seat]
-            payload = agent.act(observation) if hasattr(agent, "act") else agent(observation)
+            payload = (
+                agent.act(observation) if hasattr(agent, "act") else agent(observation)
+            )
             action = engine.decode_action(state, decision, payload)
             transition = engine.step(state, decision, action)
             if not transition.ok:
@@ -47,7 +53,14 @@ def run_game(seed: int = 0, agents: list[Any] | None = None,
             if fallback is None:
                 raise
             fallbacks[decision.seat] += 1
-            faults.append({"game_id": game_id, "seat": decision.seat, "phase": decision.phase, "reason": type(exc).__name__})
+            faults.append(
+                {
+                    "game_id": game_id,
+                    "seat": decision.seat,
+                    "phase": decision.phase,
+                    "reason": type(exc).__name__,
+                }
+            )
             transition = engine.step(state, decision, fallback)
             if not transition.ok:
                 raise RuntimeError(f"fallback rejected: {transition.error}") from exc

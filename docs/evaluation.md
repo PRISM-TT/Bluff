@@ -9,7 +9,11 @@ run_match(commands, seed=1, backend="local", trusted_development=True)
 Official evaluation uses immutable image digests and Docker:
 
 ```python
-run_docker_match({0: "team-a@sha256:...", 1: "team-b@sha256:...", 2: "...", 3: "..."}, seed=1)
+from triad_bluff.resources import ResourcePool
+
+pool = ResourcePool(cpu=8, ram_bytes=32 * 1024**3, scratch_bytes=8 * 1024**3)
+# Supply real 64-character digests for every configured seat.
+run_docker_match(images, seed=1, resource_pool=pool)
 ```
 
 The Docker argv disables networking, uses a read-only root, drops capabilities,
@@ -21,8 +25,8 @@ subprocesses.
 
 The worker records accepted semantic actions, fallbacks, timing, checkpoint
 state, public/private events, and outcome in an attempt-specific trace. Agent
-faults count the game; infrastructure failures require a bounded retry of the
-frozen job.
+faults count the game; infrastructure failures abort acceptance. The event command can resume
+the frozen schedule after operator recovery.
 
 ## Threaded match batches
 
@@ -35,11 +39,13 @@ Agent startups are serialized across active games to bound model-loading spikes.
 Container names include a unique execution ID, including when seeds repeat.
 
 The `match` and `evaluate` CLI commands expose `--concurrency` (default 1).
-The default host budget is 9 CPUs, 50 GiB RAM, and 48 GiB GPU allowance. Override
-`--host-cpus`, `--host-ram-gib`, and `--host-gpu-gib` with the capacities allocated
-to the evaluator. Admission checks all four agents for all concurrent games:
-two default CPU games need 8 CPUs and 32 GiB RAM; two GPU games need 64 GiB of GPU
-allowance and are rejected on the default host.
+The default CLI host budget is 9 CPUs, 50 GiB RAM, 10 GiB scratch, and a
+48 GiB GPU ceiling. Override those values with measured capacity allocated to
+the evaluator. Each Docker table is admitted using inspected image requirements;
+actual concurrency may be below `--concurrency`. CPU images cannot see GPUs.
+GPU images require `--gpu` and explicit `--gpu-device ID=GIB` capacities, with
+one exclusive configured GPU/MIG device per GPU agent. Device capacities must
+also fit `--host-gpu-gib`.
 
 With `--artifacts`, the consuming thread writes per-game organizer traces and
 accepted outcomes to `attempts.sqlite`. These organizer traces contain private
@@ -52,3 +58,23 @@ Linux/macOS invocations using a common artifact directory coordinate total match
 and startup capacity through `.host-admission` file locks. Concurrent invocations
 must use the same capacity and unique game IDs/output namespaces. The OS releases
 locks on process exit. Do not remove the lock files while games are active.
+
+## Shared resource admission and durable events
+
+Use a common `--host-lock-dir` for `match`/`evaluate` and `host.lock_dir` in
+event manifests to coordinate resources across dispatcher processes. Host
+profiles and admission capacities must agree. CPU, RAM, scratch and exclusive
+GPU allocations live in an atomically written `leases.json` ledger under that
+directory. Without a shared directory, resource accounting covers one process.
+Artifact batches use a private `.host-resources` ledger by default.
+
+Match-slot locks are released by the OS after process exit. Resource leases
+are released only after confirmed container cleanup; they deliberately survive
+crashes and cleanup failures. Stop all dispatchers and confirm removal of their
+containers before removing stale entries from `leases.json`. Never clear a
+live reservation merely to admit another game.
+
+The `event` command uses the existing Worker dispatcher but accepts games into
+its own frozen plan/result journal. It preflights all submitted images and
+verifies configuration, source fingerprint and accepted trace hashes on resume.
+Use one output directory per event. See [event runtime](event-runtime.md).

@@ -12,6 +12,6 @@ def test_scheduler_rejects_non_quartet_inputs():
     try:
         build_schedule(["a", "b", "c"], 4)
     except ValueError as exc:
-        assert "divisible" in str(exc)
+        assert "at least" in str(exc)
     else:
         raise AssertionError("expected a feasibility error")

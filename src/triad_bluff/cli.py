@@ -11,7 +11,7 @@ from pathlib import Path
 from .baselines import HeuristicAgent, RandomAgent, TruthfulAgent
 from .concurrency import bounded_map
 from .engine import GameConfig
-from .resources import HostAdmission
+from .resources import HostAdmission, ResourceLimits, ResourcePool
 from .scheduler import build_schedule
 from .simulator import run_game
 from .worker import MatchJob, Worker
@@ -24,9 +24,27 @@ def positive_int(raw: str) -> int:
     return value
 
 
+def _game_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--max-turns", type=positive_int, default=1000)
+    parser.add_argument("--players", type=int, choices=range(4, 9), default=4)
+    parser.add_argument("--decks", type=int, choices=range(1, 9), default=1)
+    parser.add_argument(
+        "--points", type=float, nargs="+", help="one reward per finishing position"
+    )
+
+
+def _config(args: argparse.Namespace) -> GameConfig:
+    return GameConfig(
+        args.max_turns,
+        players=args.players,
+        decks=args.decks,
+        position_points=tuple(args.points) if args.points else None,
+    )
+
+
 def _execution_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--concurrency", type=positive_int, default=1)
-    parser.add_argument("--max-turns", type=positive_int, default=1000)
+    _game_options(parser)
     parser.add_argument("--timeout", type=float, default=5.0)
     parser.add_argument("--artifacts", type=Path)
     parser.add_argument("--host-cpus", type=float, default=9.0)
@@ -34,22 +52,37 @@ def _execution_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--host-gpu-gib", type=float, default=48.0)
     parser.add_argument("--backend", choices=["docker", "local"], default="docker")
     parser.add_argument("--trusted-development", action="store_true")
-    parser.add_argument("--gpu", action="store_true")
+    parser.add_argument(
+        "--gpu", action="store_true", help="allow GPU images up to 8 GiB each"
+    )
+    parser.add_argument(
+        "--gpu-device",
+        action="append",
+        default=[],
+        metavar="ID=GIB",
+        help="exclusive GPU/MIG identifier and measured memory capacity",
+    )
+    parser.add_argument("--host-scratch-gib", type=float, default=10.0)
+    parser.add_argument(
+        "--host-lock-dir",
+        type=Path,
+        help="shared resource ledger directory for all dispatchers on this host",
+    )
 
 
 def _simulate(args: argparse.Namespace) -> int:
     def one(index: int):
         seed = args.seed + index
         if args.agents == "random":
-            agents = [RandomAgent(seed + seat) for seat in range(4)]
+            agents = [RandomAgent(seed + seat) for seat in range(args.players)]
         elif args.agents == "truthful":
-            agents = [TruthfulAgent() for _ in range(4)]
+            agents = [TruthfulAgent() for _ in range(args.players)]
         else:
             agents = [
                 HeuristicAgent(seed + seat) if seat % 2 == 0 else TruthfulAgent()
-                for seat in range(4)
+                for seat in range(args.players)
             ]
-        result = run_game(seed, agents, GameConfig(args.max_turns), f"simulate-{index}")
+        result = run_game(seed, agents, _config(args), f"simulate-{index}")
         return seed, {
             "outcome": result.outcome.to_dict(),
             "fallbacks": result.fallbacks,
@@ -70,17 +103,15 @@ def _matches(args: argparse.Namespace) -> int:
         else:
             entries = [shlex.split(cmd) for cmd in args.cmd or []]
         if len(entries) == 1:
-            entries = entries * 4
-        if len(entries) != 4 or any(not entry for entry in entries):
-            raise ValueError(
-                "provide one or four --image values (Docker) or --cmd values (local)"
-            )
+            entries = entries * args.players
+        if len(entries) != args.players or any(not entry for entry in entries):
+            raise ValueError("provide one entry or one per configured player")
         jobs = (
             MatchJob(
                 f"match-{i}",
                 args.seed + i,
                 dict(enumerate(entries)),
-                GameConfig(args.max_turns),
+                _config(args),
                 args.backend,
                 args.trusted_development,
                 args.timeout,
@@ -94,13 +125,15 @@ def _matches(args: argparse.Namespace) -> int:
             raise ValueError(
                 "entries must be an object mapping team IDs to images or argv arrays"
             )
-        schedule = build_schedule(sorted(entries), args.appearances, args.seed)
+        schedule = build_schedule(
+            sorted(entries), args.appearances, args.seed, args.players
+        )
         jobs = (
             MatchJob(
                 f"{args.eval_id}-g{game.index}",
                 game.seed,
                 {seat: entries[team] for seat, team in enumerate(game.seats)},
-                GameConfig(args.max_turns),
+                _config(args),
                 args.backend,
                 args.trusted_development,
                 args.timeout,
@@ -114,14 +147,48 @@ def _matches(args: argparse.Namespace) -> int:
         raise ValueError("timeout must be positive")
     admission = HostAdmission(
         args.concurrency,
-        args.artifacts.resolve() / ".host-admission" if args.artifacts else None,
+        args.host_lock_dir / "admission"
+        if args.host_lock_dir
+        else args.artifacts.resolve() / ".host-admission"
+        if args.artifacts
+        else None,
     )
+    pool = None
     try:
+        policy = ResourceLimits(gpu_bytes=8 * 1024**3 if args.gpu else 0)
+        if args.backend == "docker":
+            devices = {}
+            for raw in args.gpu_device:
+                device, size = raw.rsplit("=", 1)
+                if device in devices:
+                    raise ValueError("duplicate GPU device identifier")
+                devices[device] = int(float(size) * 1024**3)
+            if args.gpu and not devices:
+                raise ValueError(
+                    "--gpu requires measured --gpu-device ID=GIB allocations"
+                )
+            if sum(devices.values()) > args.host_gpu_gib * 1024**3:
+                raise ValueError("GPU device capacities exceed --host-gpu-gib")
+            pool = ResourcePool(
+                args.host_cpus,
+                int(args.host_ram_gib * 1024**3),
+                int(args.host_scratch_gib * 1024**3),
+                devices,
+                lock_dir=args.host_lock_dir
+                or (
+                    args.artifacts.resolve() / ".host-resources"
+                    if args.artifacts
+                    else None
+                ),
+            )
         worker = Worker(
             admission,
             host_cpus=args.host_cpus,
             host_ram_gib=args.host_ram_gib,
             host_gpu_gib=args.host_gpu_gib,
+            resource_pool=pool,
+            policy=policy,
+            host_scratch_gib=args.host_scratch_gib,
         )
         failures = done = 0
         for execution in worker.run(jobs, args.artifacts):
@@ -145,6 +212,18 @@ def _matches(args: argparse.Namespace) -> int:
         return 1 if failures else 0
     finally:
         admission.close()
+        if pool is not None:
+            pool.close()
+
+
+def _event(args: argparse.Namespace) -> int:
+    from .event import run_event
+
+    standings = run_event(
+        json.loads(args.manifest.read_text(encoding="utf-8")), args.output
+    )
+    print(json.dumps(standings, indent=2))
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -152,7 +231,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     simulate = sub.add_parser("simulate")
     simulate.add_argument("--seed", type=int, default=0)
-    simulate.add_argument("--max-turns", type=positive_int, default=1000)
+    _game_options(simulate)
     simulate.add_argument(
         "--agents", choices=["mixed", "random", "truthful"], default="mixed"
     )
@@ -164,12 +243,12 @@ def main(argv: list[str] | None = None) -> int:
     match.add_argument(
         "--cmd",
         action="append",
-        help="one command for all seats, or four seat commands",
+        help="one command for all seats, or one per configured seat",
     )
     match.add_argument(
         "--image",
         action="append",
-        help="one frozen image for all seats, or four images",
+        help="one frozen image for all seats, or one per configured seat",
     )
     match.add_argument("--seed", type=int, default=0)
     match.add_argument("--games", type=positive_int, default=1)
@@ -181,6 +260,12 @@ def main(argv: list[str] | None = None) -> int:
     evaluate.add_argument("--seed", type=int, default=1)
     evaluate.add_argument("--eval-id", default="final")
     evaluate.set_defaults(func=_matches)
+    event = sub.add_parser(
+        "event", help="preflight and run a resumable Docker tournament"
+    )
+    event.add_argument("manifest", type=Path)
+    event.add_argument("--output", type=Path, required=True)
+    event.set_defaults(func=_event)
     args = parser.parse_args(argv)
     try:
         return args.func(args)
