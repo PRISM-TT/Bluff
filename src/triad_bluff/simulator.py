@@ -24,11 +24,12 @@ class SimulationResult:
 def run_game(seed: int = 0, agents: list[Any] | None = None,
              config: engine.GameConfig | None = None,
              game_id: str = "local") -> SimulationResult:
+    config = config or engine.GameConfig()
     agents = agents or []
-    if len(agents) != 4:
-        raise ValueError("exactly four agents are required")
+    if len(agents) != config.players:
+        raise ValueError("agent count must equal configured players")
     state = engine.new_game(config, seed)
-    fallbacks = {seat: 0 for seat in range(4)}
+    fallbacks = {seat: 0 for seat in range(config.players)}
     faults: list[dict[str, Any]] = []
     while state.outcome is None:
         decision = engine.next_decision(state)

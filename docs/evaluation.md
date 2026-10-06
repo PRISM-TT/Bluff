@@ -1,5 +1,10 @@
 # Evaluation boundary
 
+For runtime 2, official Docker execution requires inspected immutable image
+digests and a shared host ResourcePool. Use [the event runtime](event-runtime.md)
+for the supported entrypoint; the legacy examples below describe the original
+four-player interface and are not complete event launch commands.
+
 Local subprocess execution is available only for trusted development:
 
 ```python

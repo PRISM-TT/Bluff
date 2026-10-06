@@ -27,7 +27,7 @@ class TruthfulAgent:
             claim = observation.get("pending_claim") or {}
             held = sum(card["rank"] == claim.get("claimed_rank") for card in observation["hand"])
             # A claim is impossible if more copies are required than can exist outside us.
-            return {"type": "challenge" if claim.get("count", 0) > 4 - held else "accept"}
+            return {"type": "challenge" if claim.get("count", 0) > 4 * observation.get("game_config", {}).get("decks", 1) - held else "accept"}
         groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
         for card in observation["hand"]:
             groups[card["rank"]].append(card)
@@ -47,7 +47,7 @@ class HeuristicAgent(TruthfulAgent):
             claim = observation.get("pending_claim") or {}
             rank = claim.get("claimed_rank")
             held = sum(card["rank"] == rank for card in observation["hand"])
-            if claim.get("count", 0) > 4 - held:
+            if claim.get("count", 0) > 4 * observation.get("game_config", {}).get("decks", 1) - held:
                 return {"type": "challenge"}
             # Larger piles justify a measured challenge when the claim is not fully supported.
             if observation.get("pile_size", 0) >= 10 and held == 0 and self.rng.random() < 0.35:
@@ -68,5 +68,5 @@ class ConservativeAgent(TruthfulAgent):
         if observation["phase"] == "CHALLENGE":
             claim = observation.get("pending_claim") or {}
             held = sum(card["rank"] == claim.get("claimed_rank") for card in observation["hand"])
-            return {"type": "challenge" if claim.get("count", 0) > 4 - held else "accept"}
+            return {"type": "challenge" if claim.get("count", 0) > 4 * observation.get("game_config", {}).get("decks", 1) - held else "accept"}
         return super().act(observation)

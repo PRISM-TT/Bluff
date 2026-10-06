@@ -13,3 +13,13 @@ uploads/
 *.db
 *.sqlite3
 .DS_Store
+
+# Companion repositories are cloned independently.
+/bluffEngine/
+/bluffSDK/
+# Organizer-private accepted games, hidden hands, seeds and local build logs.
+/event-output/
+/evaluation/docker-verification*/
+/evaluation/before/*.json
+/evaluation/validation.json
+/results_mix*.json

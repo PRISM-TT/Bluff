@@ -1,5 +1,10 @@
 # Triad Bluff v1 — draft event rules
 
+Runtime 2 adds configurable 4–8-player, 1–8-deck events and per-position points.
+The four-player/single-deck descriptions below are defaults. The runtime's
+chosen configuration overrides setup, rank-copy counts, finish count, scoring,
+and fault/restart budgets; see [the operator guide](event-runtime.md).
+
 Status: proposed defaults for implementation, not yet a frozen competition release.
 The user's confirmed mechanic is a declared rank/count, face-down cards, and a
 challenge whose loser takes the entire pile. The precise defaults below complete

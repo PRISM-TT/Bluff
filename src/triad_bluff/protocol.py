@@ -19,10 +19,10 @@ def make_request_id(game_id: str, counter: int) -> str:
 
 
 def build_initialize(game_id: str, seat: int, request_id: str, max_turns: int,
-                     ruleset: str = RULESET_VERSION) -> dict[str, Any]:
+                     ruleset: str = RULESET_VERSION, config: dict | None = None) -> dict[str, Any]:
     return {"type": "initialize", "protocol_version": PROTOCOL_VERSION,
             "request_id": request_id, "game_id": game_id, "seat": seat,
-            "ruleset": ruleset, "config": {"max_turns": max_turns}}
+            "ruleset": ruleset, "config": config or {"max_turns": max_turns}}
 
 
 def build_act(game_id: str, request_id: str, observation: dict[str, Any],
@@ -52,7 +52,7 @@ def build_done(request_id: str) -> dict[str, Any]:
 
 
 def checkpoint_size(value: Any) -> int:
-    return len(json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+    return len(json.dumps(value, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8"))
 
 
 def is_checkpoint_ok(value: Any) -> bool:
@@ -60,7 +60,7 @@ def is_checkpoint_ok(value: Any) -> bool:
         return True
     try:
         return checkpoint_size(value) <= MAX_CHECKPOINT
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, RecursionError):
         return False
 
 
@@ -99,7 +99,7 @@ def parse_line(line: str | bytes) -> tuple[Any | None, str | None]:
     try:
         value = json.loads(line, object_pairs_hook=pairs,
                            parse_constant=lambda _: (_ for _ in ()).throw(ValueError("non-finite number")))
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         if str(exc) == "duplicate json key":
             return None, _bad("duplicate json key")
         if str(exc) == "non-finite number":
@@ -120,7 +120,14 @@ def validate_organizer_message(message: Any) -> str | None:
     if message["protocol_version"] != PROTOCOL_VERSION:
         return _bad("unsupported protocol version")
     if mtype == "initialize":
-        if message.get("seat") not in range(4):
+        config = message.get("config")
+        if not isinstance(config, dict):
+            return _bad("invalid game config")
+        players = config.get("players", 4)
+        decks = config.get("decks", 1)
+        if type(players) is not int or not 4 <= players <= 8 or type(decks) is not int or not 1 <= decks <= 8:
+            return _bad("invalid players/decks")
+        if type(message.get("seat")) is not int or message["seat"] not in range(players):
             return _bad("invalid seat")
         if message.get("ruleset") != RULESET_VERSION:
             return _bad("unsupported ruleset")

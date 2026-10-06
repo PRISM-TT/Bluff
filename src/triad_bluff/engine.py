@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import copy
 import random
+import secrets
+import math
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -17,7 +19,7 @@ from .scoring import points_for
 
 RULESET_VERSION = "triad-bluff-v1"
 PROTOCOL_VERSION = "1.0"
-SEATS = 4
+SEATS = 4  # Default fixture compatibility; runtime uses config.players.
 PLACE = "PLACE"
 CHALLENGE = "CHALLENGE"
 FINISHED = "FINISHED"
@@ -27,12 +29,31 @@ FINISHED = "FINISHED"
 class GameConfig:
     max_turns: int = 1000
     ruleset_version: str = RULESET_VERSION
+    players: int = 4
+    decks: int = 1
+    position_points: tuple[float, ...] | None = None
 
     def __post_init__(self) -> None:
-        if self.max_turns < 1:
+        if type(self.max_turns) is not int or not 1 <= self.max_turns <= 10000:
             raise ValueError("max_turns must be positive")
+        if type(self.players) is not int or not 4 <= self.players <= 8:
+            raise ValueError("players must be an integer from 4 to 8")
+        if type(self.decks) is not int or not 1 <= self.decks <= 8:
+            raise ValueError("decks must be an integer from 1 to 8")
+        rewards = self.position_points
+        if rewards is None:
+            rewards = (5., 3., 2., 1.) if self.players == 4 else tuple(range(self.players, 0, -1))
+        if len(rewards) != self.players or any(type(x) not in (int, float) or not math.isfinite(x) or x < 0 for x in rewards):
+            raise ValueError("position_points must have one finite nonnegative reward per player")
+        if any(a < b for a, b in zip(rewards, rewards[1:])):
+            raise ValueError("position_points must be non-increasing")
+        object.__setattr__(self, "position_points", tuple(float(x) for x in rewards))
         if self.ruleset_version != RULESET_VERSION:
             raise ValueError("unsupported ruleset")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"max_turns": self.max_turns, "players": self.players, "decks": self.decks,
+                "position_points": list(self.position_points), "max_batch": 4}
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,7 +125,7 @@ class GameState:
     finished_order: list[int] = field(default_factory=list)
     finished_set: set[int] = field(default_factory=set)
     public_history: list[dict[str, Any]] = field(default_factory=list)
-    private_history: list[list[dict[str, Any]]] = field(default_factory=lambda: [[], [], [], []])
+    private_history: list[list[dict[str, Any]]] = field(default_factory=list)
     trace: list[dict[str, Any]] = field(default_factory=list)
     outcome: Outcome | None = None
     next_claim_id: int = 1
@@ -115,12 +136,12 @@ def _sizes(state: GameState) -> list[int]:
 
 
 def _active(state: GameState) -> list[int]:
-    return [seat for seat in range(SEATS) if seat not in state.finished_set]
+    return [seat for seat in range(state.config.players) if seat not in state.finished_set]
 
 
 def _next_unfinished(state: GameState, seat: int) -> int:
-    for offset in range(1, SEATS + 1):
-        candidate = (seat + offset) % SEATS
+    for offset in range(1, state.config.players + 1):
+        candidate = (seat + offset) % state.config.players
         if candidate not in state.finished_set:
             return candidate
     raise RuntimeError("no unfinished seat remains")
@@ -142,16 +163,19 @@ def _private(state: GameState, seat: int, event: dict[str, Any]) -> None:
     state.private_history[seat].append(copy.deepcopy(event))
 
 
-def new_game(config: GameConfig | None = None, seed: int = 0) -> GameState:
+def new_game(config: GameConfig | None = None, seed: int | None = None) -> GameState:
     config = config or GameConfig()
+    seed = secrets.randbits(128) if seed is None else seed
     rng = random.Random(seed)
-    deck = build_canonical_deck()
+    deck = build_canonical_deck(config.decks)
     rng.shuffle(deck)
-    hands = [[], [], [], []]
-    for _ in range(13):
-        for seat in range(SEATS):
-            hands[seat].append(deck.pop())
-    state = GameState(config, seed, rng, hands, deck, rng.randrange(SEATS), PLACE)
+    hands = [[] for _ in range(config.players)]
+    deal_order = list(range(config.players))
+    rng.shuffle(deal_order)
+    for index, card in enumerate(deck):
+        hands[deal_order[index % config.players]].append(card)
+    state = GameState(config, seed, rng, hands, [], rng.randrange(config.players), PLACE,
+                      private_history=[[] for _ in range(config.players)])
     start = {**_base_event(state, "game_start"), "hand_sizes": _sizes(state), "active_seats": _active(state), "pile_size": 0}
     _publish(state, start)
     for seat, hand in enumerate(hands):
@@ -189,11 +213,12 @@ def _public_claim(state: GameState) -> dict[str, Any] | None:
 
 
 def observe(state: GameState, seat: int) -> dict[str, Any]:
-    if seat not in range(SEATS):
+    if seat not in range(state.config.players):
         raise ValueError("invalid seat")
     hand = canonical_cards(state.hands[seat])
     observation: dict[str, Any] = {
         "seat": seat,
+        "game_config": state.config.to_dict(),
         "phase": state.phase,
         "turn_number": state.turn_count + 1,
         "turns_completed": state.turn_count,
@@ -303,7 +328,7 @@ def _resolve_challenge(state: GameState) -> list[dict[str, Any]]:
         _publish(state, finish)
         events.append(finish)
     state.turn_count += 1
-    if len(state.finished_order) >= 3:
+    if len(state.finished_order) >= state.config.players - 1:
         remaining = [seat for seat in _active(state) if seat not in state.finished_set]
         state.finished_order.extend(remaining)
         state.finished_set.update(remaining)
@@ -322,8 +347,8 @@ def _resolve_challenge(state: GameState) -> list[dict[str, Any]]:
 
 
 def _finish(state: GameState, reason: str) -> None:
-    unfinished = [seat for seat in range(SEATS) if seat not in state.finished_set]
-    points = points_for(state.finished_order[:4] if reason == "all_placed" else list(state.finished_order), unfinished, reason)
+    unfinished = [seat for seat in range(state.config.players) if seat not in state.finished_set]
+    points = points_for(state.finished_order[:state.config.players] if reason == "all_placed" else list(state.finished_order), unfinished, reason, state.config.position_points)
     state.outcome = Outcome(list(state.finished_order), unfinished, reason, points)
     state.phase = FINISHED
     state.current_seat = None
@@ -361,7 +386,7 @@ def step(state: GameState, decision: DecisionSpec, action: EngineAction) -> Tran
                 "count": len(cards), "provisional_finish": not hand,
             }
             state.challenge_priority = [
-                seat for offset in range(1, SEATS) if (seat := (decision.seat + offset) % SEATS) not in state.finished_set
+                seat for offset in range(1, state.config.players) if (seat := (decision.seat + offset) % state.config.players) not in state.finished_set
             ]
             state.challenge_choices = {}
             state.phase = CHALLENGE if state.challenge_priority else PLACE
@@ -411,7 +436,7 @@ def _check_invariants(state: GameState) -> None:
     all_cards = [card for hand in state.hands for card in hand] + list(state.pile)
     if len({card.uid for card in all_cards}) != len(all_cards):
         raise AssertionError("a physical card occurs in two locations")
-    if len(all_cards) != 52:
+    if len(all_cards) != 52 * state.config.decks:
         raise AssertionError(f"card conservation failed: {len(all_cards)}")
     if state.pending_batch and not all(card.uid in {item.uid for item in state.pile} for card in state.pending_batch):
         raise AssertionError("pending batch is not part of pile")

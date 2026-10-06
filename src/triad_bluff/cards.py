@@ -33,11 +33,15 @@ class Card:
         return f"{self.rank} of {self.suit}"
 
 
-def build_canonical_deck() -> list[Card]:
+def build_canonical_deck(decks: int = 1) -> list[Card]:
+    if type(decks) is not int or not 1 <= decks <= 8:
+        raise ValueError("decks must be an integer from 1 to 8")
     cards = [Card(rank, suit, i) for i, (rank, suit) in enumerate(
         (rank, suit) for rank in RANKS for suit in SUITS
     )]
-    assert len(cards) == DECK_SIZE
+    cards = [Card(card.rank, card.suit, copy * DECK_SIZE + card.uid)
+             for copy in range(decks) for card in cards]
+    assert len(cards) == DECK_SIZE * decks
     return cards
 
 

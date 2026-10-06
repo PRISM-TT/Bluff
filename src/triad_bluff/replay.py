@@ -20,7 +20,7 @@ def private_replay(state: Any, seat: int) -> dict[str, Any]:
 
 
 def organizer_trace(state: Any) -> dict[str, Any]:
-    return {"ruleset": state.config.ruleset_version, "config": {"max_turns": state.config.max_turns}, "seed": state.seed,
+    return {"ruleset": state.config.ruleset_version, "config": state.config.to_dict(), "seed": state.seed,
             "public_events": list(state.public_history), "private_events": state.private_history,
             "accepted_actions": list(state.trace), "outcome": state.outcome.to_dict() if state.outcome else None}
 
