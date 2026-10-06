@@ -22,7 +22,7 @@ from triad_bluff.submissions import docker_run_command, inspect_image, ImageSubm
 
 ROOT = Path(__file__).resolve().parents[2]
 ENGINE_ROOT = Path(__file__).resolve().parents[1]
-SDK_ROOT = ENGINE_ROOT / 'bluffSDK' if (ENGINE_ROOT / 'bluffSDK').is_dir() else ROOT / 'bluffSDK'
+SDK_ROOT = ENGINE_ROOT / 'bluffSDK' if (ENGINE_ROOT / 'bluffSDK/src/agent.py').is_file() else ROOT / 'bluffSDK'
 IMAGE = 'registry.example/team@sha256:' + 'a' * 64
 
 

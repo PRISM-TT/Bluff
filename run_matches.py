@@ -30,7 +30,7 @@ import uuid
 ROOT = os.path.dirname(os.path.abspath(__file__))
 ENGINE_ROOT = os.path.join(ROOT, 'Bluff') if os.path.isdir(os.path.join(ROOT, 'Bluff', 'src')) else ROOT
 BENCHMARK_ROOT = os.path.join(ROOT, 'bluffEngine')
-if not os.path.isdir(BENCHMARK_ROOT):
+if not os.path.isfile(os.path.join(BENCHMARK_ROOT, 'src', 'benchmark_agent.py')):
     BENCHMARK_ROOT = os.path.join(os.path.dirname(ROOT), 'bluffEngine')
 sys.path.insert(0, os.path.join(ENGINE_ROOT, "src"))
 

@@ -223,3 +223,13 @@ opponents per team, maximum repeated pair count four (private seed 42 rehearsal)
   protocol/schema content hashes remain valid on Windows and Linux checkouts.
   Included the historical strategy source needed by check_agent.py, while
   ignoring generated comparison reports and organizer-private event artifacts.
+
+## 2026-10-06: Separate PRISM-TT branches
+
+- Prepared event-runtime-docker-standardization-prism in each of the three
+  original repositories. Organizer branch contains runtime/agents/scripts/docs;
+  SDK and benchmark source remain in their respective repositories. Preserved
+  the previously pushed consolidated personal-repository branch.
+- Updated fresh-clone commands for the matching PRISM-TT branch names. Companion
+  lookup now verifies actual entrypoint files so leftover ignored cache directories
+  from switching layouts do not mask valid sibling repository checkouts.

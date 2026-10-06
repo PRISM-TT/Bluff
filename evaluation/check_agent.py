@@ -9,8 +9,8 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 AGENT = ROOT / "bluff-agent"
 ENGINE_ROOT = ROOT / 'Bluff' if (ROOT / 'Bluff' / 'src').is_dir() else ROOT
-BENCHMARK_ROOT = ROOT / 'bluffEngine' if (ROOT / 'bluffEngine').is_dir() else ROOT.parent / 'bluffEngine'
-SDK_ROOT = ROOT / 'bluffSDK' if (ROOT / 'bluffSDK').is_dir() else ROOT.parent / 'bluffSDK'
+BENCHMARK_ROOT = ROOT / 'bluffEngine' if (ROOT / 'bluffEngine/src/benchmark_agent.py').is_file() else ROOT.parent / 'bluffEngine'
+SDK_ROOT = ROOT / 'bluffSDK' if (ROOT / 'bluffSDK/src/agent.py').is_file() else ROOT.parent / 'bluffSDK'
 sys.path[:0] = [str(AGENT / "src"), str(ENGINE_ROOT / "src"), str(BENCHMARK_ROOT / "src")]
 import strategy
 from bluff_agent import protocol

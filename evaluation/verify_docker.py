@@ -14,7 +14,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE_ROOT = ROOT / 'Bluff' if (ROOT / 'Bluff' / 'src').is_dir() else ROOT
 BENCHMARK_ROOT = ROOT / 'bluffEngine'
-if not BENCHMARK_ROOT.is_dir():
+if not (BENCHMARK_ROOT / 'src/benchmark_agent.py').is_file():
     BENCHMARK_ROOT = ROOT.parent / 'bluffEngine'
 OUT = ROOT / 'evaluation' / 'docker-verification'
 sys.path.insert(0, str(ENGINE_ROOT / 'src'))

@@ -6,8 +6,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE_ROOT = ROOT / 'Bluff' if (ROOT / 'Bluff' / 'src').is_dir() else ROOT
 SOURCE = ENGINE_ROOT / 'src/triad_bluff'
-SDK_ROOT = ROOT / 'bluffSDK' if (ROOT / 'bluffSDK').is_dir() else ROOT.parent / 'bluffSDK'
-BENCHMARK_ROOT = ROOT / 'bluffEngine' if (ROOT / 'bluffEngine').is_dir() else ROOT.parent / 'bluffEngine'
+SDK_ROOT = ROOT / 'bluffSDK' if (ROOT / 'bluffSDK/src/agent.py').is_file() else ROOT.parent / 'bluffSDK'
+BENCHMARK_ROOT = ROOT / 'bluffEngine' if (ROOT / 'bluffEngine/src/benchmark_agent.py').is_file() else ROOT.parent / 'bluffEngine'
 
 
 def sha(path):

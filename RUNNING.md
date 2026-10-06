@@ -7,10 +7,10 @@ checkout, build local images first; the cached localhost digests belong to the
 original laptop and cannot be pulled from an external registry. In PowerShell:
 
 ```powershell
-git clone --branch event-runtime-docker-standardization https://github.com/PRISM-TT/Bluff.git bluff-event
+git clone --branch event-runtime-docker-standardization-prism https://github.com/PRISM-TT/Bluff.git bluff-event
 Set-Location bluff-event
-git clone --branch event-runtime-docker-standardization https://github.com/PRISM-TT/bluffEngine.git bluffEngine
-git clone --branch event-runtime-docker-standardization https://github.com/PRISM-TT/bluffSDK.git bluffSDK
+git clone --branch event-runtime-docker-standardization-prism https://github.com/PRISM-TT/bluffEngine.git bluffEngine
+git clone --branch event-runtime-docker-standardization-prism https://github.com/PRISM-TT/bluffSDK.git bluffSDK
 $env:PATH = "$env:LOCALAPPDATA\Programs\DockerDesktop\resources\bin;" + $env:PATH
 $env:PYTHONPATH = "$PWD\src"
 docker desktop start
