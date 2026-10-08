@@ -20,16 +20,77 @@ See `docs/ruleset.md` and `docs/protocol.md` for the frozen-in-code draft
 variant. The participant starter is in `../bluffSDK`; the private benchmark
 agent is in `../bluffEngine`.
 
-The event runtime supports 4–8 players, 1–8 decks, configurable position points,
-exact randomized appearance quotas, and immutable participant Docker images.
-Start with [the event operator guide](docs/event-runtime.md) and
-[the participant image contract](../bluffSDK/docs/docker-submission.md).
-`python -m triad_bluff.event manifest.json --output event-output` runs/resumes
-an event on a prepared Docker host; there is no registration or web portal.
+## Parallel games
 
-This branch also includes [copy-paste operator commands](RUNNING.md), the
-configured local roster (`event.local.json`), Docker verification/build helpers
-under `evaluation/`, and own/heuristic/random/basic-CUDA submission source folders.
-See the fresh-checkout section in RUNNING.md before using the laptop-specific
-cached image digests on a new machine. Benchmark and SDK remain separate
-repositories; helpers support both nested and sibling companion checkouts.
+Run independent protocol matches through a bounded thread pool:
+
+```bash
+PYTHONPATH=src python -m triad_bluff.cli match --backend local --trusted-development \
+  --cmd "python3 /path/to/agent.py" --games 10000 --concurrency 2
+```
+
+One `--cmd` runs that program in every configured seat; repeat it once per seat
+to provide different programs. Each game starts its own agent processes. For
+official Docker matches use `--backend docker` (the default) and one image or one per seat
+using immutable image digests. GPU images need `--gpu` and measured
+`--gpu-device ID=GIB` allocations; devices are reserved exclusively.
+
+For a team tournament, create an organizer-only `entries.json` mapping team IDs
+to frozen Docker images, or to argv arrays for trusted local development:
+
+```json
+{"a": "registry/agent-a@sha256:...", "b": "registry/agent-b@sha256:...",
+ "c": "registry/agent-c@sha256:...", "d": "registry/agent-d@sha256:..."}
+```
+
+```bash
+PYTHONPATH=src python -m triad_bluff.cli evaluate --entries entries.json \
+  --appearances 1000 --concurrency 2 --artifacts data/final
+```
+
+With 40 entries this runs 10,000 scheduled games. Team count need not be a
+multiple of the player count; total appearances must be divisible by it. Each
+team receives its exact appearance quota and balanced seat exposure. See
+[evaluation execution](docs/evaluation.md) for resource budgets and persistence.
+
+Baseline simulation also accepts `simulate --games 10000 --concurrency 2`.
+Those simulations share the Python interpreter; separate agent processes in
+protocol matches provide CPU parallelism.
+
+## Configurable Docker events
+
+`simulate`, `match`, and `evaluate` accept `--players 4..8`, `--decks 1..8`,
+and `--points` with one reward per finishing position. Four cards per batch
+remains the limit. Existing `--games`, `--concurrency`, and artifact persistence
+are preserved.
+
+For an official resumable tournament, edit the roster and host capacity in
+[examples/event.json](examples/event.json), pull the submitted image digests,
+and run:
+
+```bash
+PYTHONPATH=src python -m triad_bluff.cli event examples/event.json --output event-output
+```
+
+The event command uses the same bounded Worker and startup admission as
+`match` and `evaluate`. It inspects and preflights every image, reserves each
+table's declared resources, and persists a frozen schedule and accepted results.
+Set `host.lock_dir` to one common absolute directory for every dispatcher on
+that host; `match`/`evaluate` use the same directory via `--host-lock-dir`.
+Private outputs contain hidden hands and seeds. See the
+[event runtime guide](docs/event-runtime.md) for image contracts, resume,
+cleanup recovery, and hardware verification.
+
+The SDK and benchmark stay in the sibling `../bluffSDK` and `../bluffEngine`
+repositories. `tools/update_contracts.py` regenerates their contract copies
+and the bundled verification agents, writing LF bytes before recording hashes.
+Run it from this checkout after editing the organizer contract.
+
+CPU Docker rehearsal (six participants, parallel games and resume):
+
+```bash
+python evaluation/verify_cpu.py --output evaluation/docker-verification-cpu-new
+```
+
+This uses a temporary loopback registry and publishes no images externally.
+The CUDA fixture and `evaluation/verify_docker.py` require a Linux/NVIDIA host.

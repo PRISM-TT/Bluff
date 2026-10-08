@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from typing import Any
 
 PROTOCOL_VERSION = "1.0"
@@ -19,33 +20,67 @@ def make_request_id(game_id: str, counter: int) -> str:
     return f"{game_id}-d{counter}"
 
 
-def build_initialize(game_id: str, seat: int, request_id: str, max_turns: int,
-                     ruleset: str = RULESET_VERSION, config: dict | None = None) -> dict[str, Any]:
-    return {"type": "initialize", "protocol_version": PROTOCOL_VERSION,
-            "request_id": request_id, "game_id": game_id, "seat": seat,
-            "ruleset": ruleset, "config": config or {"max_turns": max_turns}}
+def build_initialize(
+    game_id: str,
+    seat: int,
+    request_id: str,
+    max_turns: int,
+    ruleset: str = RULESET_VERSION,
+    config: dict | None = None,
+) -> dict[str, Any]:
+    return {
+        "type": "initialize",
+        "protocol_version": PROTOCOL_VERSION,
+        "request_id": request_id,
+        "game_id": game_id,
+        "seat": seat,
+        "ruleset": ruleset,
+        "config": config or {"max_turns": max_turns},
+    }
 
 
-def build_act(game_id: str, request_id: str, observation: dict[str, Any],
-              agent_state: Any = None) -> dict[str, Any]:
-    return {"type": "act", "protocol_version": PROTOCOL_VERSION,
-            "request_id": request_id, "game_id": game_id,
-            "observation": observation, "agent_state": agent_state}
+def build_act(
+    game_id: str, request_id: str, observation: dict[str, Any], agent_state: Any = None
+) -> dict[str, Any]:
+    return {
+        "type": "act",
+        "protocol_version": PROTOCOL_VERSION,
+        "request_id": request_id,
+        "game_id": game_id,
+        "observation": observation,
+        "agent_state": agent_state,
+    }
 
 
-def build_game_over(game_id: str, request_id: str, outcome: dict[str, Any],
-                    final_observation: dict[str, Any]) -> dict[str, Any]:
-    return {"type": "game_over", "protocol_version": PROTOCOL_VERSION,
-            "request_id": request_id, "game_id": game_id, "outcome": outcome,
-            "final_observation": final_observation}
+def build_game_over(
+    game_id: str,
+    request_id: str,
+    outcome: dict[str, Any],
+    final_observation: dict[str, Any],
+) -> dict[str, Any]:
+    return {
+        "type": "game_over",
+        "protocol_version": PROTOCOL_VERSION,
+        "request_id": request_id,
+        "game_id": game_id,
+        "outcome": outcome,
+        "final_observation": final_observation,
+    }
 
 
 def build_ready(request_id: str, agent_state: Any = None) -> dict[str, Any]:
     return {"type": "ready", "request_id": request_id, "agent_state": agent_state}
 
 
-def build_action(request_id: str, action: dict[str, Any], agent_state: Any = None) -> dict[str, Any]:
-    return {"type": "action", "request_id": request_id, "action": action, "agent_state": agent_state}
+def build_action(
+    request_id: str, action: dict[str, Any], agent_state: Any = None
+) -> dict[str, Any]:
+    return {
+        "type": "action",
+        "request_id": request_id,
+        "action": action,
+        "agent_state": agent_state,
+    }
 
 
 def build_done(request_id: str) -> dict[str, Any]:
@@ -53,7 +88,11 @@ def build_done(request_id: str) -> dict[str, Any]:
 
 
 def checkpoint_size(value: Any) -> int:
-    return len(json.dumps(value, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8"))
+    return len(
+        json.dumps(
+            value, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+        ).encode("utf-8")
+    )
 
 
 def is_checkpoint_ok(value: Any) -> bool:
@@ -66,7 +105,9 @@ def is_checkpoint_ok(value: Any) -> bool:
 
 
 def dumps_line(message: dict[str, Any]) -> str:
-    line = json.dumps(message, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+    line = json.dumps(
+        message, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+    )
     if len(line.encode("utf-8")) > MAX_PROTOCOL_LINE:
         raise ValueError("protocol message exceeds 4 MiB line limit")
     return line
@@ -87,6 +128,7 @@ def parse_line(line: str | bytes) -> tuple[Any | None, str | None]:
     line = line.strip()
     if not line:
         return None, _bad("empty response")
+
     def pairs(pairs_list: list[tuple[str, Any]]) -> dict[str, Any]:
         result: dict[str, Any] = {}
         pairs_seen: set[str] = set()
@@ -97,9 +139,21 @@ def parse_line(line: str | bytes) -> tuple[Any | None, str | None]:
             result[key] = value
         return result
 
+    def finite_float(raw: str) -> float:
+        value = float(raw)
+        if not math.isfinite(value):
+            raise ValueError("non-finite number")
+        return value
+
     try:
-        value = json.loads(line, object_pairs_hook=pairs,
-                           parse_constant=lambda _: (_ for _ in ()).throw(ValueError("non-finite number")))
+        value = json.loads(
+            line,
+            object_pairs_hook=pairs,
+            parse_float=finite_float,
+            parse_constant=lambda _: (_ for _ in ()).throw(
+                ValueError("non-finite number")
+            ),
+        )
     except (ValueError, RecursionError) as exc:
         if str(exc) == "duplicate json key":
             return None, _bad("duplicate json key")
@@ -126,9 +180,16 @@ def validate_organizer_message(message: Any) -> str | None:
             return _bad("invalid game config")
         players = config.get("players", 4)
         decks = config.get("decks", 1)
-        if type(players) is not int or not 4 <= players <= 8 or type(decks) is not int or not 1 <= decks <= 8:
+        if (
+            type(players) is not int
+            or not 4 <= players <= 8
+            or type(decks) is not int
+            or not 1 <= decks <= 8
+        ):
             return _bad("invalid players/decks")
-        if type(message.get("seat")) is not int or message["seat"] not in range(players):
+        if type(message.get("seat")) is not int or message["seat"] not in range(
+            players
+        ):
             return _bad("invalid seat")
         if message.get("ruleset") != RULESET_VERSION:
             return _bad("unsupported ruleset")
@@ -142,8 +203,9 @@ def validate_organizer_message(message: Any) -> str | None:
     return None
 
 
-def validate_agent_response(message: Any, expected_type: str,
-                            expected_request_id: str) -> str | None:
+def validate_agent_response(
+    message: Any, expected_type: str, expected_request_id: str
+) -> str | None:
     if not isinstance(message, dict):
         return _bad("response must be an object")
     if message.get("type") != expected_type:
@@ -163,11 +225,26 @@ def validate_agent_response(message: Any, expected_type: str,
     return None
 
 
-OBSERVATION_KEYS = frozenset({
-    "seat", "phase", "turn_number", "turns_completed", "placing_seat", "hand",
-    "hand_sizes", "active_seats", "finished_order", "pile_size", "pending_claim",
-    "challenge_priority", "public_history", "private_history", "action_spec", "is_finished",
-})
+OBSERVATION_KEYS = frozenset(
+    {
+        "seat",
+        "phase",
+        "turn_number",
+        "turns_completed",
+        "placing_seat",
+        "hand",
+        "hand_sizes",
+        "active_seats",
+        "finished_order",
+        "pile_size",
+        "pending_claim",
+        "challenge_priority",
+        "public_history",
+        "private_history",
+        "action_spec",
+        "is_finished",
+    }
+)
 
 
 def check_observation_shape(observation: Any) -> str | None:

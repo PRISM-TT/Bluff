@@ -61,12 +61,17 @@ confirmed first finishers; all-unfinished draws have no fabricated winner.
 
 ## Docker and ML allocation
 
-See ../../bluffSDK/docs/docker-submission.md for the participant image contract.
+See ../bluffSDK/docs/docker-submission.md in the sibling SDK checkout for the participant image contract.
 Images are inspected and preflighted before matches, including on resume.
 The per-agent agent_policy is a ceiling; labels declare each image's request.
 Each scheduled table is checked against the whole host before dispatch.
 The shared ResourcePool atomically reserves CPU, RAM, scratch, and exclusive
-GPU identifiers across concurrent games and releases them after cleanup.
+GPU identifiers across concurrent games and releases them after cleanup. Set
+host.lock_dir to a shared absolute directory to extend accounting across
+organizer processes. The CLI uses --host-lock-dir for the same ledger.
+Concurrent dispatchers must agree on host capacity and worker count. Leases
+survive crashes; after stopping dispatchers and confirming container removal,
+an operator can remove stale entries from the shared leases.json ledger.
 workers bounds parallel matches; admission may reduce actual concurrency.
 
 For GPU events, set agent_policy.gpu_bytes to the allowed requirement and add
@@ -118,8 +123,10 @@ verified against the plan and trace hashes and are not rerun. Changed manifest
 or organizer source is rejected. Infrastructure failure requires operator
 recovery/resume; there is no automatic score-affecting retry loop.
 
-This is a single-host runtime, not a distributed queue. Result files are the
-acceptance journal; the earlier SQLite Store/Worker facades are not used here.
+This is a single-host runtime, not a distributed queue. Event games run through
+the same bounded Worker and startup admission used by match/evaluate. Event
+result files are the acceptance journal; SQLite remains available for the
+match/evaluate artifact path.
 Partial standings show completed games and should not be final qualification
 results until all scheduled games are accepted.
 
@@ -139,3 +146,16 @@ Docker inspect/arguments/cleanup, preflight, and resumable event orchestration.
 A real Docker host is required for image_check and actual event rehearsal.
 Optional integration: set BLUFF_TEST_IMAGE to a locally available compliant
 CPU image digest before running the suite. Without it that integration is skipped.
+
+## Validation of this port
+
+Run the Python suites in all three repositories, SDK contract/smoke checks,
+and `npm ci && npm test` in `bluffSDK/templates/typescript`. CI includes these
+checks. The original Windows/CUDA report is historical evidence for the older
+PR; it does not certify this port. POSIX is required for organizer file locks.
+
+`python evaluation/verify_cpu.py --output evaluation/docker-verification-cpu-new`
+builds six CPU participants, preflights four-player/one-deck and eight-player/
+eight-deck lifecycle requests, runs six parallel scheduled games, verifies
+resume preserves accepted bytes, and checks container cleanup. Images go only
+to a temporary loopback registry. Keep its generated outputs private.

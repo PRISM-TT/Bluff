@@ -5,7 +5,12 @@
     "players": 4,
     "decks": 1,
     "max_turns": 1000,
-    "position_points": [5, 3, 2, 1]
+    "position_points": [
+      5,
+      3,
+      2,
+      1
+    ]
   },
   "agent_policy": {
     "cpu": 1,
@@ -20,7 +25,8 @@
     "cpu": 8,
     "ram_bytes": 34359738368,
     "scratch_bytes": 8589934592,
-    "gpu_devices": {}
+    "gpu_devices": {},
+    "lock_dir": "/path/to/shared/bluff-host-resources"
   },
   "runtime": {
     "max_restarts": 2,
@@ -28,9 +34,21 @@
     "stdout_limit": 67108864
   },
   "teams": [
-    {"team": "team-01", "image": "registry.example/team-01@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
-    {"team": "team-02", "image": "registry.example/team-02@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
-    {"team": "team-03", "image": "registry.example/team-03@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},
-    {"team": "team-04", "image": "registry.example/team-04@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}
+    {
+      "team": "team-01",
+      "image": "registry.example/team-01@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "team": "team-02",
+      "image": "registry.example/team-02@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+      "team": "team-03",
+      "image": "registry.example/team-03@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    },
+    {
+      "team": "team-04",
+      "image": "registry.example/team-04@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    }
   ]
 }

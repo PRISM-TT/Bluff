@@ -21,9 +21,12 @@ class SimulationResult:
         return self.state.outcome
 
 
-def run_game(seed: int = 0, agents: list[Any] | None = None,
-             config: engine.GameConfig | None = None,
-             game_id: str = "local") -> SimulationResult:
+def run_game(
+    seed: int = 0,
+    agents: list[Any] | None = None,
+    config: engine.GameConfig | None = None,
+    game_id: str = "local",
+) -> SimulationResult:
     config = config or engine.GameConfig()
     agents = agents or []
     if len(agents) != config.players:
@@ -38,7 +41,9 @@ def run_game(seed: int = 0, agents: list[Any] | None = None,
         observation = engine.observe(state, decision.seat)
         try:
             agent = agents[decision.seat]
-            payload = agent.act(observation) if hasattr(agent, "act") else agent(observation)
+            payload = (
+                agent.act(observation) if hasattr(agent, "act") else agent(observation)
+            )
             action = engine.decode_action(state, decision, payload)
             transition = engine.step(state, decision, action)
             if not transition.ok:
@@ -48,7 +53,14 @@ def run_game(seed: int = 0, agents: list[Any] | None = None,
             if fallback is None:
                 raise
             fallbacks[decision.seat] += 1
-            faults.append({"game_id": game_id, "seat": decision.seat, "phase": decision.phase, "reason": type(exc).__name__})
+            faults.append(
+                {
+                    "game_id": game_id,
+                    "seat": decision.seat,
+                    "phase": decision.phase,
+                    "reason": type(exc).__name__,
+                }
+            )
             transition = engine.step(state, decision, fallback)
             if not transition.ok:
                 raise RuntimeError(f"fallback rejected: {transition.error}") from exc

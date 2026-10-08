@@ -1,4 +1,27 @@
-# Event runtime changes — 2026-10-06
+# Event runtime changes
+
+## Parallel runtime merge — 2026-10-08
+
+- Merged the current organizer `main` (b9222e2) into the PR branch. Kept its
+  shared Worker dispatcher, bounded parallel scheduling, startup admission,
+  persistent resource leases and quarantine, protocol validation, and frozen
+  result/trace verification. The earlier implementation notes below describe
+  the original October 6 work; this merge supersedes overlapping internals.
+- Added `src/triad_bluff/file_locks.py`: POSIX retains flock; Windows uses
+  LockFileEx/UnlockFileEx for shared profiles and exclusive match/resource locks.
+  `host_slots.py` and `resources.py` now import this portable adapter.
+- Fixed local CLI parsing of quoted Windows executable paths and added real
+  subprocess coverage. Added cross-process lock exclusion/release tests, and
+  made the mocked event test independent of an installed Docker executable.
+- Kept LF schema bytes consistent with published contract hashes. Added Windows
+  alongside Linux to the GitHub Actions test matrix.
+- Added `--workers` to the CUDA verification helper and `--output` to its edge
+  checks, so parallel rehearsals can use a fresh artifact directory.
+- Retained the configuration guide, implementation plan, and laptop manifest.
+  Updated the guide to explain compatibility and shared host allocation.
+- Verification results are recorded in `evaluation/PORT_VERIFICATION.md`.
+
+## Original event runtime changes — 2026-10-06
 
 Implemented the plan in IMPLEMENTATION_PLAN.md. Scope is organizer-side
 execution of submitted images against one another; no registration/portal

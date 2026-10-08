@@ -23,3 +23,7 @@ uploads/
 /evaluation/before/*.json
 /evaluation/validation.json
 /results_mix*.json
+
+# Local verification/admission journals and batch SQLite artifacts.
+*.sqlite
+/.bluff-host-resources/

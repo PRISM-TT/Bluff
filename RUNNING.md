@@ -1,5 +1,25 @@
 # Running and configuring the Bluff event runtime
 
+The organizer supports native Windows and POSIX hosts using Docker Linux
+containers. It uses the shared parallel Worker dispatcher from `main`. Give
+every organizer process on the same host the same absolute `host.lock_dir`
+to coordinate game/startup slots and CPU, RAM, scratch, and exclusive GPU leases.
+For example, add `"lock_dir": "C:/bluff-runtime/host-resources"` inside `host`
+on Windows, or `"lock_dir": "/var/lib/bluff-runtime/host-resources"` on Linux.
+
+Frozen rounds record the organizer source fingerprint. After this merge or any
+runtime change, use a new output directory; existing rounds from an earlier
+runtime cannot be resumed with the changed source. Retain that earlier runtime
+if you need to resume its rounds.
+
+To rehearse the merged runtime with two workers and check its GPU and resume
+boundaries, run from this repository:
+
+```powershell
+python evaluation/verify_docker.py --workers 2 --output evaluation/docker-verification-new
+python evaluation/check_docker_edges.py --output evaluation/docker-verification-new
+```
+
 ## Fresh GitHub checkout
 
 The current laptop already has the images named in `event.local.json`. On a new

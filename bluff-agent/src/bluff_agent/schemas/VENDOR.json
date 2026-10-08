@@ -2,17 +2,17 @@
   "source_revision": "event-runtime-v2",
   "source": "Bluff/src/triad_bluff",
   "game": "triad-bluff-v1",
-  "protocol_sha256": "sha256:fd9a195516e0b0502a61103fcee37ff19f576b4879ea280d5bc60256c7583d2d",
+  "protocol_sha256": "sha256:c3b65b24a1471c6d4efe0e231ddccded35a2181a9c4e400bca48053d58c709ff",
   "schema_sha256": {
-    "act": "sha256:8bf0b0e08f9e74ffeb2aa6658f35cd256e3b9107ffbb539a1c8655e82d49dc0b",
-    "action": "sha256:fb16429746851606660b81d267f6b904106bf763bbf301ec1837aca06e230d82",
-    "card": "sha256:3a6f0d6db2f8372a7cf7f1bdd91ef01f9ce40715698ccb8d1d3d678d6898b805",
-    "done": "sha256:ac2107116e41dfa3f122c5159676a5170fb69f1f1b5498df8379e8452a8b100c",
-    "game_over": "sha256:7a25b1f79632486d21ede390ee46159b6e07d2dd66c5ede4a1114c90a4cb4153",
-    "initialize": "sha256:41d9a55aa9f73d6852eb9626ff679f165fbc1bf39103bdd7c1d29c6fc45b2ffe",
-    "observation": "sha256:8ee390c0b53e504c724c1500f94c5aaad12806bc9601c51c0a11527e06c7706d",
-    "outcome": "sha256:5f885dc59e61acfa545cb7a30b186b8f11a1cd5699cb04de7e1be96f3508043f",
-    "player_action": "sha256:50ce8e8299e6c8edcf1e30740b567fb7dfe758d1ed8bbff8ca3eb73ed8825ca2",
-    "ready": "sha256:31a81bcf95514f7a47dfbb053ca5c05780360513c9e5864aa4ff71fd6feda110"
+    "act": "sha256:fcf44066cf661dd9a19d6a7d49aa8fa83e762ac6490ecc1b6257a1a51fe63f97",
+    "action": "sha256:0d4cc05cc2009cc8821aac1c94e7be988170d830f66f1700aa3dd06f13a5daf8",
+    "card": "sha256:c2f4790636eee58093024ea894ac30cdf24a7aa8be2e1028891227e88bd2d928",
+    "done": "sha256:ae753868a3344b03e4d591280cc25f104db2cb1281a0caf310dc5ec84a6ff7c0",
+    "game_over": "sha256:8808979367539ad35810c4231a58d060cb50f1cd2434cfcfbad35458584939a5",
+    "initialize": "sha256:160d463b6698ef52425056a08e5fde9709465c836283b77a387ac723ee54a303",
+    "observation": "sha256:f7f4222e66b31b846182362bd2ffacf908cba87bcb22a852f75aa55339cfa0e0",
+    "outcome": "sha256:9afe2b03363e210f0e0ec57739fd8439000e5c2255ec455b2ebfcd32d056f601",
+    "player_action": "sha256:844f327b957c238ddeaa3169a9d1ecabcfc97c912a5fe535ee3efb0e2aecab09",
+    "ready": "sha256:62cd4feada640f41c44f88724180d65b0f1df06025562898e11351afe6e7c84a"
   }
 }

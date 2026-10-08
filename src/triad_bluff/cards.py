@@ -8,7 +8,21 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-RANKS: tuple[str, ...] = ("A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K")
+RANKS: tuple[str, ...] = (
+    "A",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "10",
+    "J",
+    "Q",
+    "K",
+)
 SUITS: tuple[str, ...] = ("clubs", "diamonds", "hearts", "spades")
 RANK_INDEX = {rank: i for i, rank in enumerate(RANKS)}
 SUIT_INDEX = {suit: i for i, suit in enumerate(SUITS)}
@@ -36,11 +50,17 @@ class Card:
 def build_canonical_deck(decks: int = 1) -> list[Card]:
     if type(decks) is not int or not 1 <= decks <= 8:
         raise ValueError("decks must be an integer from 1 to 8")
-    cards = [Card(rank, suit, i) for i, (rank, suit) in enumerate(
-        (rank, suit) for rank in RANKS for suit in SUITS
-    )]
-    cards = [Card(card.rank, card.suit, copy * DECK_SIZE + card.uid)
-             for copy in range(decks) for card in cards]
+    cards = [
+        Card(rank, suit, i)
+        for i, (rank, suit) in enumerate(
+            (rank, suit) for rank in RANKS for suit in SUITS
+        )
+    ]
+    cards = [
+        Card(card.rank, card.suit, copy * DECK_SIZE + card.uid)
+        for copy in range(decks)
+        for card in cards
+    ]
     assert len(cards) == DECK_SIZE * decks
     return cards
 

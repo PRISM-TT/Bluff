@@ -9,16 +9,12 @@ Layout around the workspace root:
 Standard-library-only (plus triad_bluff). Game logic is untouched; the runner
 only drives the organizer engine + protocol transport.
 
-Windows note: unlike the UNO harness (which needs POSIX shims for
-agent_session.ProcSession/select), triad_bluff.local_runner.AgentProcess is
-already Windows-safe (reader threads + queue timeouts + terminate/kill), so
-no monkeypatching is required. Verified by code inspection; asserted below.
+Run on a POSIX organizer host; agent sessions use the hardened shared transport.
 """
 
 from __future__ import annotations
 
 import argparse
-import inspect
 import json
 import os
 import random
@@ -28,26 +24,28 @@ import time
 import uuid
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-ENGINE_ROOT = os.path.join(ROOT, 'Bluff') if os.path.isdir(os.path.join(ROOT, 'Bluff', 'src')) else ROOT
-BENCHMARK_ROOT = os.path.join(ROOT, 'bluffEngine')
-if not os.path.isfile(os.path.join(BENCHMARK_ROOT, 'src', 'benchmark_agent.py')):
-    BENCHMARK_ROOT = os.path.join(os.path.dirname(ROOT), 'bluffEngine')
+ENGINE_ROOT = (
+    os.path.join(ROOT, "Bluff")
+    if os.path.isdir(os.path.join(ROOT, "Bluff", "src"))
+    else ROOT
+)
+BENCHMARK_ROOT = os.path.join(ROOT, "bluffEngine")
+if not os.path.isfile(os.path.join(BENCHMARK_ROOT, "src", "benchmark_agent.py")):
+    BENCHMARK_ROOT = os.path.join(os.path.dirname(ROOT), "bluffEngine")
 sys.path.insert(0, os.path.join(ENGINE_ROOT, "src"))
 
 from triad_bluff import baselines, engine, protocol
 from triad_bluff import local_runner
 
-# --- Windows-compatibility assertion (spec item 2): the organizer transport
-# must not rely on select()/killpg. Fail loudly if that ever changes. ---
-_src = inspect.getsource(local_runner.AgentProcess) + inspect.getsource(local_runner.run_commands)
-assert "select(" not in _src and "killpg" not in _src and "setsid" not in _src, \
-    "local_runner transport changed: re-check Windows compatibility"
-
 COMMANDS = {
-    "ours": ([sys.executable, os.path.join(ROOT, "bluff-agent", "src", "agent.py")],
-             os.path.join(ROOT, "bluff-agent")),
-    "bench": ([sys.executable, os.path.join(BENCHMARK_ROOT, "src", "benchmark_agent.py")],
-              BENCHMARK_ROOT),
+    "ours": (
+        [sys.executable, os.path.join(ROOT, "bluff-agent", "src", "agent.py")],
+        os.path.join(ROOT, "bluff-agent"),
+    ),
+    "bench": (
+        [sys.executable, os.path.join(BENCHMARK_ROOT, "src", "benchmark_agent.py")],
+        BENCHMARK_ROOT,
+    ),
 }
 AGENTS = ("ours", "bench", "heur", "rand")
 SCORING = {"win": 5, "second": 3, "third": 2, "fourth": 1, "draw": 2.75}
@@ -76,8 +74,14 @@ def render_move(event: dict, team_of_seat: dict[int, str]) -> str:
     return str(etype)
 
 
-def play_game(game: int, seed: int, entries: list[str], team_of_entry: dict[str, str],
-              team_of_seat: dict[int, str], timeout: float) -> dict:
+def play_game(
+    game: int,
+    seed: int,
+    entries: list[str],
+    team_of_entry: dict[str, str],
+    team_of_seat: dict[int, str],
+    timeout: float,
+) -> dict:
     """Run one game. entries[i] sits at seat (i+game)%4. Returns the record."""
     game_id = uuid.uuid4().hex
     entry_of_seat = {s: entries[(s - game) % 4] for s in range(4)}
@@ -92,10 +96,21 @@ def play_game(game: int, seed: int, entries: list[str], team_of_entry: dict[str,
     init_timeout = max(60.0, timeout * 10)
 
     def spawn(seat: int) -> None:
-        cmd, cwd = COMMANDS[entry_of_seat[seat] if entry_of_seat[seat] in COMMANDS else "ours"]
+        cmd, cwd = COMMANDS[
+            entry_of_seat[seat] if entry_of_seat[seat] in COMMANDS else "ours"
+        ]
         proc = local_runner.AgentProcess(cmd, cwd=cwd)
         req = protocol.make_request_id(game_id, 0) + f"-init{seat}"
-        resp = proc.request(protocol.build_initialize(game_id, seat, req, state.config.max_turns, config=state.config.to_dict()), init_timeout)
+        resp = proc.request(
+            protocol.build_initialize(
+                game_id,
+                seat,
+                req,
+                state.config.max_turns,
+                config=state.config.to_dict(),
+            ),
+            init_timeout,
+        )
         err = protocol.validate_agent_response(resp, "ready", req)
         if err:
             proc.close()
@@ -123,8 +138,15 @@ def play_game(game: int, seed: int, entries: list[str], team_of_entry: dict[str,
             t0 = time.monotonic()
             try:
                 if d.seat in procs:
-                    resp = procs[d.seat].request(protocol.build_act(
-                        game_id, req, engine.observe(state, d.seat), ckpt.get(d.seat)), timeout)
+                    resp = procs[d.seat].request(
+                        protocol.build_act(
+                            game_id,
+                            req,
+                            engine.observe(state, d.seat),
+                            ckpt.get(d.seat),
+                        ),
+                        timeout,
+                    )
                     lat[d.seat].append(time.monotonic() - t0)
                     err = protocol.validate_agent_response(resp, "action", req)
                     if err:
@@ -177,10 +199,18 @@ def play_game(game: int, seed: int, entries: list[str], team_of_entry: dict[str,
         pts = outcome.points[seat]
         placement = 1 + sum(1 for x in range(4) if outcome.points[x] > pts)
         results[team] = {"seat": seat, "placement": placement, "points": pts}
-    return {"game": game, "seed": seed, "is_draw": bool(outcome.unfinished),
-            "turns": state.turn_count, "results": results, "moves": moves,
-            "fallbacks": fallbacks, "restarts": restarts, "faults": faults,
-            "mean_latency": {team_of_seat[s]: v for s, v in mean_lat.items()}}
+    return {
+        "game": game,
+        "seed": seed,
+        "is_draw": bool(outcome.unfinished),
+        "turns": state.turn_count,
+        "results": results,
+        "moves": moves,
+        "fallbacks": fallbacks,
+        "restarts": restarts,
+        "faults": faults,
+        "mean_latency": {team_of_seat[s]: v for s, v in mean_lat.items()},
+    }
 
 
 def sanitize(name: str) -> str:
@@ -193,9 +223,14 @@ def main() -> None:
     ap.add_argument("--mode", choices=["mix", "self"], default="mix")
     ap.add_argument("--seed0", type=int, default=-1)
     ap.add_argument("--timeout", type=float, default=5.0)
-    ap.add_argument("--save", action="store_true",
-                    help="write results_<mode>_<games>g_seed<seed>.json + per-team files")
-    ap.add_argument("--teams", type=str, default="teamName#1,teamName#2,teamName#3,teamName#4")
+    ap.add_argument(
+        "--save",
+        action="store_true",
+        help="write results_<mode>_<games>g_seed<seed>.json + per-team files",
+    )
+    ap.add_argument(
+        "--teams", type=str, default="teamName#1,teamName#2,teamName#3,teamName#4"
+    )
     ap.add_argument("--verbose", action="store_true", help="print one line per game")
     args = ap.parse_args()
 
@@ -207,19 +242,28 @@ def main() -> None:
     seed0 = args.seed0
     if seed0 == -1:
         import secrets
-        seed0 = secrets.randbelow(2 ** 31 - 1)
+
+        seed0 = secrets.randbelow(2**31 - 1)
     print(f"mode={args.mode} games={args.games} seed0={seed0}", flush=True)
 
     if args.mode == "mix":
         entries = ["ours", "bench", "heur", "rand"]
         team_of_entry = dict(zip(entries, teams))
-        agent_of_entry = {"ours": "ours", "bench": "bench", "heur": "heur", "rand": "rand"}
+        agent_of_entry = {
+            "ours": "ours",
+            "bench": "bench",
+            "heur": "heur",
+            "rand": "rand",
+        }
     else:
         entries = ["ours"] * 4
         team_of_entry = {f"seat{i}": teams[i] for i in range(4)}
         agent_of_entry = {f"seat{i}": "ours" for i in range(4)}
         if args.games > 5:
-            print("note: self-play usually runs the full 1000-turn cap (~1 min/game)", flush=True)
+            print(
+                "note: self-play usually runs the full 1000-turn cap (~1 min/game)",
+                flush=True,
+            )
 
     wins: dict[str, int] = {t: 0 for t in teams}
     top2: dict[str, int] = {t: 0 for t in teams}
@@ -262,18 +306,30 @@ def main() -> None:
             lat_n += 1
         for t in teams:
             r = rec["results"][t]
-            opps = {o: next(s for s, x in team_of_seat.items() if x == o)
-                    for o in teams if o != t}
-            per_team_games[t].append({"game": g, "seed": seed, "seat": r["seat"],
-                                      "opponents": opps,
-                                      "result": {"placement": r["placement"], "points": r["points"]},
-                                      "moves": rec["moves"]})
+            opps = {
+                o: next(s for s, x in team_of_seat.items() if x == o)
+                for o in teams
+                if o != t
+            }
+            per_team_games[t].append(
+                {
+                    "game": g,
+                    "seed": seed,
+                    "seat": r["seat"],
+                    "opponents": opps,
+                    "result": {"placement": r["placement"], "points": r["points"]},
+                    "moves": rec["moves"],
+                }
+            )
         done = g + 1
         if args.verbose:
-            print(f"game {g} (seed {seed}): winner={order[0]} "
-                  f"pts={{{', '.join(f'{t}:{rec['results'][t]['points']}' for t in teams)}}} "
-                  f"{'draw' if rec['is_draw'] else 'placed'} "
-                  f"turns={rec['turns']} faults={rec['faults']}", flush=True)
+            print(
+                f"game {g} (seed {seed}): winner={order[0]} "
+                f"pts={{{', '.join(f'{t}:{rec['results'][t]['points']}' for t in teams)}}} "
+                f"{'draw' if rec['is_draw'] else 'placed'} "
+                f"turns={rec['turns']} faults={rec['faults']}",
+                flush=True,
+            )
         elif done % 25 == 0 or done == args.games:
             print(f"  {done}/{args.games} ...", flush=True)
 
@@ -284,8 +340,10 @@ def main() -> None:
         w = wins[t]
         p = w / n
         se = (p * (1 - p) / n) ** 0.5
-        print(f"{t:<8}{w:>5}  {p * 100:>5.2f}%  "
-              f"{top2[t] / n * 100:>4.1f}%  {pts[t] / n:>8.3f}  (win se={se:.4f})")
+        print(
+            f"{t:<8}{w:>5}  {p * 100:>5.2f}%  "
+            f"{top2[t] / n * 100:>4.1f}%  {pts[t] / n:>8.3f}  (win se={se:.4f})"
+        )
     print(f"draws={draws} turns mean={tsum / n:.1f} min={tmin} max={tmax}")
     print(f"fallbacks={fsum} restarts={rsum} faults={flsum}")
 
@@ -293,35 +351,79 @@ def main() -> None:
         base = f"results_{args.mode}_{n}g_seed{seed0}"
         means = {t: pts[t] / n for t in teams}
         ranks = {t: 1 + sum(1 for x in teams if means[x] > means[t]) for t in teams}
-        standings = [{"rank": ranks[t], "team": t,
-                      "agent": agent_of_entry[entries[teams.index(t)]] if args.mode == "mix"
-                      else "ours",
-                      "wins": wins[t], "win_rate": round(wins[t] / n, 4),
-                      "top2": top2[t], "top2_rate": round(top2[t] / n, 4),
-                      "mean_points": round(means[t], 4)} for t in teams]
+        standings = [
+            {
+                "rank": ranks[t],
+                "team": t,
+                "agent": agent_of_entry[entries[teams.index(t)]]
+                if args.mode == "mix"
+                else "ours",
+                "wins": wins[t],
+                "win_rate": round(wins[t] / n, 4),
+                "top2": top2[t],
+                "top2_rate": round(top2[t] / n, 4),
+                "mean_points": round(means[t], 4),
+            }
+            for t in teams
+        ]
         standings.sort(key=lambda s: (-s["mean_points"], s["team"]))
-        main_doc = {"event": {"mode": args.mode, "games": n, "seed0": seed0, "scoring": SCORING},
-                    "standings": standings,
-                    "summary": {"draws": draws,
-                                "turns": {"mean": round(tsum / n, 1), "min": tmin, "max": tmax},
-                                "fallbacks": fsum, "restarts": rsum, "faults": flsum},
-                    "games": [{"game": r["game"], "seed": r["seed"], "is_draw": r["is_draw"],
-                               "turns": r["turns"],
-                               "results": {t: {"seat": r["results"][t]["seat"],
-                                                "placement": r["results"][t]["placement"],
-                                                "points": r["results"][t]["points"]}
-                                           for t in teams}} for r in games_rec]}
+        main_doc = {
+            "event": {
+                "mode": args.mode,
+                "games": n,
+                "seed0": seed0,
+                "scoring": SCORING,
+            },
+            "standings": standings,
+            "summary": {
+                "draws": draws,
+                "turns": {"mean": round(tsum / n, 1), "min": tmin, "max": tmax},
+                "fallbacks": fsum,
+                "restarts": rsum,
+                "faults": flsum,
+            },
+            "games": [
+                {
+                    "game": r["game"],
+                    "seed": r["seed"],
+                    "is_draw": r["is_draw"],
+                    "turns": r["turns"],
+                    "results": {
+                        t: {
+                            "seat": r["results"][t]["seat"],
+                            "placement": r["results"][t]["placement"],
+                            "points": r["results"][t]["points"],
+                        }
+                        for t in teams
+                    },
+                }
+                for r in games_rec
+            ],
+        }
         with open(os.path.join(ROOT, base + ".json"), "w", encoding="utf-8") as fh:
             json.dump(main_doc, fh, indent=2)
         for t in teams:
-            agent = agent_of_entry[entries[teams.index(t)]] if args.mode == "mix" else "ours"
-            doc = {"team": t, "agent": agent,
-                   "event": {"mode": args.mode, "games": n, "seed0": seed0},
-                   "played_against": [o for o in teams if o != t],
-                   "summary": {"wins": wins[t], "win_rate": round(wins[t] / n, 4),
-                               "top2": top2[t], "mean_points": round(means[t], 4)},
-                   "games": per_team_games[t]}
-            with open(os.path.join(ROOT, f"{base}_{sanitize(t)}.json"), "w", encoding="utf-8") as fh:
+            agent = (
+                agent_of_entry[entries[teams.index(t)]]
+                if args.mode == "mix"
+                else "ours"
+            )
+            doc = {
+                "team": t,
+                "agent": agent,
+                "event": {"mode": args.mode, "games": n, "seed0": seed0},
+                "played_against": [o for o in teams if o != t],
+                "summary": {
+                    "wins": wins[t],
+                    "win_rate": round(wins[t] / n, 4),
+                    "top2": top2[t],
+                    "mean_points": round(means[t], 4),
+                },
+                "games": per_team_games[t],
+            }
+            with open(
+                os.path.join(ROOT, f"{base}_{sanitize(t)}.json"), "w", encoding="utf-8"
+            ) as fh:
                 json.dump(doc, fh, indent=2)
         print(f"saved {base}.json + {len(teams)} team files", flush=True)
 

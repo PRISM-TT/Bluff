@@ -1,4 +1,9 @@
-# Docker installation and verification
+# Historical Docker installation and verification
+
+This records verification of the earlier PR on a Windows/CUDA host. It is not
+validation of the port onto the current parallel runtime. The supported organizer
+host for this port is POSIX; rerun the verification helpers on a Linux/CUDA host
+before publishing a hardware validation claim.
 
 Docker Desktop was installed per user with its WSL 2 backend using the official
 installer, after verifying a valid Docker Inc Authenticode signature. The

@@ -8,10 +8,11 @@ any state is changed.
 from __future__ import annotations
 
 import copy
+import math
 import random
 import secrets
-import math
 from dataclasses import dataclass, field
+from itertools import pairwise
 from typing import Any
 
 from .cards import RANKS, Card, build_canonical_deck, canonical_cards, lowest_card
@@ -42,18 +43,32 @@ class GameConfig:
             raise ValueError("decks must be an integer from 1 to 8")
         rewards = self.position_points
         if rewards is None:
-            rewards = (5., 3., 2., 1.) if self.players == 4 else tuple(range(self.players, 0, -1))
-        if len(rewards) != self.players or any(type(x) not in (int, float) or not math.isfinite(x) or x < 0 for x in rewards):
-            raise ValueError("position_points must have one finite nonnegative reward per player")
-        if any(a < b for a, b in zip(rewards, rewards[1:])):
+            rewards = (
+                (5.0, 3.0, 2.0, 1.0)
+                if self.players == 4
+                else tuple(range(self.players, 0, -1))
+            )
+        if len(rewards) != self.players or any(
+            type(x) not in (int, float) or not math.isfinite(x) or x < 0
+            for x in rewards
+        ):
+            raise ValueError(
+                "position_points must have one finite nonnegative reward per player"
+            )
+        if any(a < b for a, b in pairwise(rewards)):
             raise ValueError("position_points must be non-increasing")
         object.__setattr__(self, "position_points", tuple(float(x) for x in rewards))
         if self.ruleset_version != RULESET_VERSION:
             raise ValueError("unsupported ruleset")
 
     def to_dict(self) -> dict[str, Any]:
-        return {"max_turns": self.max_turns, "players": self.players, "decks": self.decks,
-                "position_points": list(self.position_points), "max_batch": 4}
+        return {
+            "max_turns": self.max_turns,
+            "players": self.players,
+            "decks": self.decks,
+            "position_points": list(self.position_points),
+            "max_batch": 4,
+        }
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,7 +107,11 @@ class EngineAction:
 
     def to_dict(self) -> dict[str, Any]:
         if self.type == "place":
-            return {"type": "place", "card_refs": list(self.card_refs), "claimed_rank": self.claimed_rank}
+            return {
+                "type": "place",
+                "card_refs": list(self.card_refs),
+                "claimed_rank": self.claimed_rank,
+            }
         return {"type": self.type}
 
 
@@ -136,7 +155,9 @@ def _sizes(state: GameState) -> list[int]:
 
 
 def _active(state: GameState) -> list[int]:
-    return [seat for seat in range(state.config.players) if seat not in state.finished_set]
+    return [
+        seat for seat in range(state.config.players) if seat not in state.finished_set
+    ]
 
 
 def _next_unfinished(state: GameState, seat: int) -> int:
@@ -151,8 +172,15 @@ def _ref_map(hand: list[Card]) -> dict[str, Card]:
     return {f"h{i}": card for i, card in enumerate(canonical_cards(hand))}
 
 
-def _base_event(state: GameState, event_type: str, seat: int | None = None) -> dict[str, Any]:
-    return {"type": event_type, "seq": len(state.public_history) + 1, "turn_number": state.turn_count + 1, "seat": seat}
+def _base_event(
+    state: GameState, event_type: str, seat: int | None = None
+) -> dict[str, Any]:
+    return {
+        "type": event_type,
+        "seq": len(state.public_history) + 1,
+        "turn_number": state.turn_count + 1,
+        "seat": seat,
+    }
 
 
 def _publish(state: GameState, event: dict[str, Any]) -> None:
@@ -174,12 +202,32 @@ def new_game(config: GameConfig | None = None, seed: int | None = None) -> GameS
     rng.shuffle(deal_order)
     for index, card in enumerate(deck):
         hands[deal_order[index % config.players]].append(card)
-    state = GameState(config, seed, rng, hands, [], rng.randrange(config.players), PLACE,
-                      private_history=[[] for _ in range(config.players)])
-    start = {**_base_event(state, "game_start"), "hand_sizes": _sizes(state), "active_seats": _active(state), "pile_size": 0}
+    state = GameState(
+        config,
+        seed,
+        rng,
+        hands,
+        [],
+        rng.randrange(config.players),
+        PLACE,
+        private_history=[[] for _ in range(config.players)],
+    )
+    start = {
+        **_base_event(state, "game_start"),
+        "hand_sizes": _sizes(state),
+        "active_seats": _active(state),
+        "pile_size": 0,
+    }
     _publish(state, start)
     for seat, hand in enumerate(hands):
-        _private(state, seat, {"type": "initial_hand", "cards": [c.to_public_dict() for c in canonical_cards(hand)]})
+        _private(
+            state,
+            seat,
+            {
+                "type": "initial_hand",
+                "cards": [c.to_public_dict() for c in canonical_cards(hand)],
+            },
+        )
     _check_invariants(state)
     return state
 
@@ -190,11 +238,17 @@ def next_decision(state: GameState) -> DecisionSpec | None:
     if state.phase == PLACE:
         if state.current_seat is None:
             return None
-        return DecisionSpec(state.current_seat, PLACE, f"place-{state.turn_count + 1}-{state.current_seat}")
+        return DecisionSpec(
+            state.current_seat,
+            PLACE,
+            f"place-{state.turn_count + 1}-{state.current_seat}",
+        )
     if state.phase == CHALLENGE:
         for seat in state.challenge_priority:
             if seat not in state.challenge_choices:
-                claim_id = state.pending_claim["claim_id"] if state.pending_claim else "none"
+                claim_id = (
+                    state.pending_claim["claim_id"] if state.pending_claim else "none"
+                )
                 return DecisionSpec(seat, CHALLENGE, f"challenge-{claim_id}-{seat}")
     return None
 
@@ -222,8 +276,13 @@ def observe(state: GameState, seat: int) -> dict[str, Any]:
         "phase": state.phase,
         "turn_number": state.turn_count + 1,
         "turns_completed": state.turn_count,
-        "placing_seat": state.placing_seat if state.phase == CHALLENGE else state.current_seat,
-        "hand": [{"card_ref": f"h{i}", **card.to_public_dict()} for i, card in enumerate(hand)],
+        "placing_seat": state.placing_seat
+        if state.phase == CHALLENGE
+        else state.current_seat,
+        "hand": [
+            {"card_ref": f"h{i}", **card.to_public_dict()}
+            for i, card in enumerate(hand)
+        ],
         "hand_sizes": _sizes(state),
         "active_seats": _active(state),
         "finished_order": list(state.finished_order),
@@ -236,7 +295,10 @@ def observe(state: GameState, seat: int) -> dict[str, Any]:
     }
     if state.phase == PLACE:
         observation["action_spec"] = {
-            "allowed_types": ["place"], "min_cards": 1, "max_cards": 4, "allowed_ranks": list(RANKS),
+            "allowed_types": ["place"],
+            "min_cards": 1,
+            "max_cards": 4,
+            "allowed_ranks": list(RANKS),
         }
     elif state.phase == CHALLENGE:
         observation["action_spec"] = {"allowed_types": ["accept", "challenge"]}
@@ -249,7 +311,9 @@ def _invalid(message: str) -> ValueError:
     return ValueError(message)
 
 
-def decode_action(state: GameState, decision: DecisionSpec, payload: Any) -> EngineAction:
+def decode_action(
+    state: GameState, decision: DecisionSpec, payload: Any
+) -> EngineAction:
     """Decode and validate a semantic action against the exact current decision."""
     expected = next_decision(state)
     if expected != decision:
@@ -258,11 +322,19 @@ def decode_action(state: GameState, decision: DecisionSpec, payload: Any) -> Eng
         raise _invalid("action must be an object with a type")
     action_type = payload["type"]
     if state.phase == PLACE:
-        if action_type != "place" or set(payload) != {"type", "card_refs", "claimed_rank"}:
+        if action_type != "place" or set(payload) != {
+            "type",
+            "card_refs",
+            "claimed_rank",
+        }:
             raise _invalid("invalid placement action")
         refs = payload["card_refs"]
         rank = payload["claimed_rank"]
-        if not isinstance(refs, list) or not 1 <= len(refs) <= 4 or not all(isinstance(r, str) for r in refs):
+        if (
+            not isinstance(refs, list)
+            or not 1 <= len(refs) <= 4
+            or not all(isinstance(r, str) for r in refs)
+        ):
             raise _invalid("card_refs must contain one to four strings")
         if len(set(refs)) != len(refs):
             raise _invalid("duplicate card reference")
@@ -279,7 +351,9 @@ def decode_action(state: GameState, decision: DecisionSpec, payload: Any) -> Eng
     raise _invalid("game is finished")
 
 
-def fallback_action(state: GameState, decision: DecisionSpec | None = None) -> EngineAction | None:
+def fallback_action(
+    state: GameState, decision: DecisionSpec | None = None
+) -> EngineAction | None:
     decision = decision or next_decision(state)
     if decision is None:
         return None
@@ -295,26 +369,55 @@ def _resolve_challenge(state: GameState) -> list[dict[str, Any]]:
     claim = state.pending_claim
     assert claim is not None and state.placing_seat is not None
     events: list[dict[str, Any]] = []
-    selected = next((seat for seat in state.challenge_priority if state.challenge_choices.get(seat) == "challenge"), None)
+    selected = next(
+        (
+            seat
+            for seat in state.challenge_priority
+            if state.challenge_choices.get(seat) == "challenge"
+        ),
+        None,
+    )
     truthful = all(card.rank == claim["claimed_rank"] for card in state.pending_batch)
     if selected is None:
-        accepted = {**_base_event(state, "claim_accepted", state.placing_seat), "claim_id": claim["claim_id"], "count": claim["count"]}
+        accepted = {
+            **_base_event(state, "claim_accepted", state.placing_seat),
+            "claim_id": claim["claim_id"],
+            "count": claim["count"],
+        }
         _publish(state, accepted)
         events.append(accepted)
         recipient = None
     else:
         resolved = {
             **_base_event(state, "challenge_resolved", state.placing_seat),
-            "claim_id": claim["claim_id"], "placer": state.placing_seat, "challenger": selected,
-            "truthful": truthful, "revealed_batch": [card.to_public_dict() for card in canonical_cards(state.pending_batch)],
+            "claim_id": claim["claim_id"],
+            "placer": state.placing_seat,
+            "challenger": selected,
+            "truthful": truthful,
+            "revealed_batch": [
+                card.to_public_dict() for card in canonical_cards(state.pending_batch)
+            ],
         }
         _publish(state, resolved)
         events.append(resolved)
         recipient = selected if truthful else state.placing_seat
         cards = list(state.pile)
         state.hands[recipient].extend(cards)
-        _private(state, recipient, {"type": "own_pickup", "claim_id": claim["claim_id"], "cards": [card.to_public_dict() for card in canonical_cards(cards)]})
-        pickup = {**_base_event(state, "pickup", recipient), "claim_id": claim["claim_id"], "recipient": recipient, "count": len(cards)}
+        _private(
+            state,
+            recipient,
+            {
+                "type": "own_pickup",
+                "claim_id": claim["claim_id"],
+                "cards": [card.to_public_dict() for card in canonical_cards(cards)],
+            },
+        )
+        pickup = {
+            **_base_event(state, "pickup", recipient),
+            "claim_id": claim["claim_id"],
+            "recipient": recipient,
+            "count": len(cards),
+        }
         _publish(state, pickup)
         events.append(pickup)
         state.pile.clear()
@@ -324,7 +427,11 @@ def _resolve_challenge(state: GameState) -> list[dict[str, Any]]:
     if len(state.hands[state.placing_seat]) == 0 and (selected is None or truthful):
         state.finished_order.append(state.placing_seat)
         state.finished_set.add(state.placing_seat)
-        finish = {**_base_event(state, "finish", state.placing_seat), "seat": state.placing_seat, "placement": len(state.finished_order)}
+        finish = {
+            **_base_event(state, "finish", state.placing_seat),
+            "seat": state.placing_seat,
+            "placement": len(state.finished_order),
+        }
         _publish(state, finish)
         events.append(finish)
     state.turn_count += 1
@@ -347,8 +454,17 @@ def _resolve_challenge(state: GameState) -> list[dict[str, Any]]:
 
 
 def _finish(state: GameState, reason: str) -> None:
-    unfinished = [seat for seat in range(state.config.players) if seat not in state.finished_set]
-    points = points_for(state.finished_order[:state.config.players] if reason == "all_placed" else list(state.finished_order), unfinished, reason, state.config.position_points)
+    unfinished = [
+        seat for seat in range(state.config.players) if seat not in state.finished_set
+    ]
+    points = points_for(
+        state.finished_order[: state.config.players]
+        if reason == "all_placed"
+        else list(state.finished_order),
+        unfinished,
+        reason,
+        state.config.position_points,
+    )
     state.outcome = Outcome(list(state.finished_order), unfinished, reason, points)
     state.phase = FINISHED
     state.current_seat = None
@@ -369,7 +485,11 @@ def step(state: GameState, decision: DecisionSpec, action: EngineAction) -> Tran
         if action.type == "place":
             if decision.phase != PLACE:
                 raise _invalid("place outside placement phase")
-            payload = {"type": "place", "card_refs": list(action.card_refs), "claimed_rank": action.claimed_rank}
+            payload = {
+                "type": "place",
+                "card_refs": list(action.card_refs),
+                "claimed_rank": action.claimed_rank,
+            }
             checked = decode_action(state, decision, payload)
             hand = state.hands[decision.seat]
             refs = _ref_map(hand)
@@ -382,22 +502,47 @@ def step(state: GameState, decision: DecisionSpec, action: EngineAction) -> Tran
             claim_id = f"c{state.next_claim_id}"
             state.next_claim_id += 1
             state.pending_claim = {
-                "claim_id": claim_id, "seat": decision.seat, "claimed_rank": checked.claimed_rank,
-                "count": len(cards), "provisional_finish": not hand,
+                "claim_id": claim_id,
+                "seat": decision.seat,
+                "claimed_rank": checked.claimed_rank,
+                "count": len(cards),
+                "provisional_finish": not hand,
             }
             state.challenge_priority = [
-                seat for offset in range(1, state.config.players) if (seat := (decision.seat + offset) % state.config.players) not in state.finished_set
+                seat
+                for offset in range(1, state.config.players)
+                if (seat := (decision.seat + offset) % state.config.players)
+                not in state.finished_set
             ]
             state.challenge_choices = {}
             state.phase = CHALLENGE if state.challenge_priority else PLACE
             claim_event = {
-                **_base_event(state, "claim", decision.seat), "claim_id": claim_id,
-                "claimed_rank": checked.claimed_rank, "count": len(cards), "pile_size": len(state.pile),
+                **_base_event(state, "claim", decision.seat),
+                "claim_id": claim_id,
+                "claimed_rank": checked.claimed_rank,
+                "count": len(cards),
+                "pile_size": len(state.pile),
                 "provisional_finish": not hand,
             }
             _publish(state, claim_event)
-            _private(state, decision.seat, {"type": "own_placement", "claim_id": claim_id, "cards": [c.to_public_dict() for c in canonical_cards(cards)], "claimed_rank": checked.claimed_rank})
-            state.trace.append({"decision": decision.token, "seat": decision.seat, "phase": decision.phase, "action": checked.to_dict()})
+            _private(
+                state,
+                decision.seat,
+                {
+                    "type": "own_placement",
+                    "claim_id": claim_id,
+                    "cards": [c.to_public_dict() for c in canonical_cards(cards)],
+                    "claimed_rank": checked.claimed_rank,
+                },
+            )
+            state.trace.append(
+                {
+                    "decision": decision.token,
+                    "seat": decision.seat,
+                    "phase": decision.phase,
+                    "action": checked.to_dict(),
+                }
+            )
             events = [claim_event]
             if not state.challenge_priority:
                 events.extend(_resolve_challenge(state))
@@ -408,8 +553,23 @@ def step(state: GameState, decision: DecisionSpec, action: EngineAction) -> Tran
                 raise _invalid("challenge outside challenge phase")
             checked = decode_action(state, decision, {"type": action.type})
             state.challenge_choices[decision.seat] = checked.type
-            _private(state, decision.seat, {"type": "own_challenge_choice", "claim_id": state.pending_claim["claim_id"], "choice": checked.type})
-            state.trace.append({"decision": decision.token, "seat": decision.seat, "phase": decision.phase, "action": checked.to_dict()})
+            _private(
+                state,
+                decision.seat,
+                {
+                    "type": "own_challenge_choice",
+                    "claim_id": state.pending_claim["claim_id"],
+                    "choice": checked.type,
+                },
+            )
+            state.trace.append(
+                {
+                    "decision": decision.token,
+                    "seat": decision.seat,
+                    "phase": decision.phase,
+                    "action": checked.to_dict(),
+                }
+            )
             events: list[dict[str, Any]] = []
             if len(state.challenge_choices) == len(state.challenge_priority):
                 events = _resolve_challenge(state)
@@ -425,11 +585,22 @@ def outcome(state: GameState) -> Outcome | None:
 
 
 def total_cards(state: GameState) -> int:
-    return len({card.uid for hand in state.hands for card in hand} | {card.uid for card in state.pile})
+    return len(
+        {card.uid for hand in state.hands for card in hand}
+        | {card.uid for card in state.pile}
+    )
 
 
 def state_snapshot_key(state: GameState) -> tuple[Any, ...]:
-    return (state.phase, state.current_seat, tuple(tuple(card.uid for card in h) for h in state.hands), tuple(card.uid for card in state.pile), state.turn_count, tuple(state.finished_order), state.pending_claim and tuple(sorted(state.pending_claim.items())))
+    return (
+        state.phase,
+        state.current_seat,
+        tuple(tuple(card.uid for card in h) for h in state.hands),
+        tuple(card.uid for card in state.pile),
+        state.turn_count,
+        tuple(state.finished_order),
+        state.pending_claim and tuple(sorted(state.pending_claim.items())),
+    )
 
 
 def _check_invariants(state: GameState) -> None:
@@ -438,10 +609,14 @@ def _check_invariants(state: GameState) -> None:
         raise AssertionError("a physical card occurs in two locations")
     if len(all_cards) != 52 * state.config.decks:
         raise AssertionError(f"card conservation failed: {len(all_cards)}")
-    if state.pending_batch and not all(card.uid in {item.uid for item in state.pile} for card in state.pending_batch):
+    if state.pending_batch and not all(
+        card.uid in {item.uid for item in state.pile} for card in state.pending_batch
+    ):
         raise AssertionError("pending batch is not part of pile")
-    if (state.pending_claim is not None and
-            (not 1 <= state.pending_claim["count"] <= 4 or state.pending_claim["count"] != len(state.pending_batch))):
+    if state.pending_claim is not None and (
+        not 1 <= state.pending_claim["count"] <= 4
+        or state.pending_claim["count"] != len(state.pending_batch)
+    ):
         raise AssertionError("invalid pending claim")
     if state.phase == CHALLENGE and state.pending_claim is None:
         raise AssertionError("challenge phase without claim")
