@@ -33,7 +33,9 @@ One `--cmd` runs that program in every configured seat; repeat it once per seat
 to provide different programs. Each game starts its own agent processes. For
 official Docker matches use `--backend docker` (the default) and one image or one per seat
 using immutable image digests. GPU images need `--gpu` and measured
-`--gpu-device ID=GIB` allocations; devices are reserved exclusively.
+`--gpu-device ID=GIB` allocations. Devices are exclusive by default;
+`--gpu-mode shared` enables concurrent agents with per-device byte/slot admission.
+See [GPU sharing](docs/event-runtime.md#sharing-one-gpu-across-agents).
 
 For a team tournament, create an organizer-only `entries.json` mapping team IDs
 to frozen Docker images, or to argv arrays for trusted local development:

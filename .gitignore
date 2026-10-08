@@ -27,3 +27,6 @@ uploads/
 # Local verification/admission journals and batch SQLite artifacts.
 *.sqlite
 /.bluff-host-resources/
+/evaluation/gpu-parallel-*/
+/evaluation/parallel-gpu-console.log
+/evaluation/parallel-gpu-report-console.json

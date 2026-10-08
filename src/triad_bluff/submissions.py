@@ -188,6 +188,8 @@ def docker_run_command(
                 "NVIDIA_VISIBLE_DEVICES=" + gpu_device,
                 "--env",
                 "CUDA_VISIBLE_DEVICES=0",
+                "--env",
+                "BLUFF_GPU_MEMORY_BYTES=" + str(limits.gpu_bytes),
             ]
         )
     else:

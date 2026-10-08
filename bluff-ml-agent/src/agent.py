@@ -6,6 +6,7 @@ from pathlib import Path
 import torch
 from bluff_agent.adapter import run_agent, log
 from model import make_model
+from gpu_budget import configure_gpu_memory
 
 MODEL = None
 RANKS = ('A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K')
@@ -15,6 +16,7 @@ def initialize(message):
     torch.set_num_threads(1)
     if not torch.cuda.is_available():
         raise RuntimeError('CUDA is required for this verification agent; CPU fallback is forbidden')
+    configure_gpu_memory(torch)
     weights = Path(__file__).resolve().parents[1] / 'models' / 'policy.pt'
     MODEL = make_model()
     MODEL.load_state_dict(torch.load(weights, map_location='cpu', weights_only=True))
