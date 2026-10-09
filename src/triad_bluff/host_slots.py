@@ -1,12 +1,13 @@
-"""Unix file locks coordinate match/startup slots across worker processes."""
+"""OS file locks coordinate match/startup slots across worker processes."""
 
 from __future__ import annotations
 
-import fcntl
 import json
 import time
 from pathlib import Path
 from typing import TextIO
+
+from .file_locks import fcntl
 
 
 class HostSlots:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shlex
 import sys
 from pathlib import Path
@@ -15,6 +16,16 @@ from .resources import HostAdmission, ResourceLimits, ResourcePool
 from .scheduler import build_schedule
 from .simulator import run_game
 from .worker import MatchJob, Worker
+
+
+def _split_command(command: str) -> list[str]:
+    """Keep Windows path separators and accept quoted executable paths."""
+    if os.name == "nt":
+        return [
+            part[1:-1] if part.startswith('"') and part.endswith('"') else part
+            for part in shlex.split(command, posix=False)
+        ]
+    return shlex.split(command)
 
 
 def positive_int(raw: str) -> int:
@@ -101,7 +112,7 @@ def _matches(args: argparse.Namespace) -> int:
         if args.backend == "docker":
             entries = args.image or []
         else:
-            entries = [shlex.split(cmd) for cmd in args.cmd or []]
+            entries = [_split_command(cmd) for cmd in args.cmd or []]
         if len(entries) == 1:
             entries = entries * args.players
         if len(entries) != args.players or any(not entry for entry in entries):

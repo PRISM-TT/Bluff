@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import json
 import math
 import time
@@ -12,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from threading import Condition, Lock, Semaphore, local
 
+from .file_locks import fcntl
 from .host_slots import HostSlots
 from .replay import atomic_write_json
 

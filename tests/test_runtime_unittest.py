@@ -441,6 +441,7 @@ class EventTests(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as directory,
             patch("triad_bluff.event.docker_available", return_value=True),
+            patch("triad_bluff.submissions.docker_available", return_value=True),
             patch("triad_bluff.event.inspect_image", return_value=item),
             patch("triad_bluff.event.preflight"),
             patch(

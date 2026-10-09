@@ -1,5 +1,42 @@
 # Port verification
 
+## Conflict resolution verification — 2026-10-08
+
+Merged organizer main `b9222e2` into the submission PR and retained its parallel
+Worker, host admission and persistent lease accounting. The merged code also
+supports Windows using native shared/exclusive file locks and correctly parses
+quoted Windows executable paths. CI now tests Windows and Linux.
+
+- Windows Python 3.12: **52 tests passed**, including the real Docker lifecycle
+  test using a rebuilt participant image. Linux Python 3.11 container: **51
+  passed, 1 skipped**; the container has no nested Docker test image/socket.
+- Ruff passed for all runtime, test and helper files changed by this resolution.
+- Rebuilt all five Linux/amd64 images: own agent, benchmark, heuristic, random,
+  and trained ML fixture. All passed lifecycle preflight for four players/one
+  deck and eight players/eight decks.
+- The merged event runner completed **five games**, with **four appearances
+  per team**, `workers=2`, and **zero faults/fallbacks**. Physical CPU/RAM/GPU
+  admission bounds actual concurrency; the one GPU remains exclusive.
+- The RTX 4050 Laptop GPU ran the ML self-test and inference using
+  PyTorch 2.6.0+cu124 / CUDA 12.4. The ML image rejected execution without GPU
+  access. Resume preserved every accepted result byte, and no agent or temporary
+  registry containers remained.
+
+Commands from the organizer repository (after setting Docker PATH/PYTHONPATH):
+
+```sh
+python -m pytest -o addopts='' -q
+python evaluation/verify_docker.py --workers 2 --output evaluation/docker-verification-merge-final
+python evaluation/check_docker_edges.py --output evaluation/docker-verification-merge-final
+```
+
+For the first command, set `BLUFF_TEST_IMAGE` to the rebuilt own-agent image
+digest to execute the optional Docker lifecycle test. Generated artifacts remain
+private and ignored. This is a functional rehearsal, not a 100-team throughput
+measurement. Use a fresh output directory after organizer source changes.
+
+## Earlier upstream port verification
+
 The event behavior was ported onto Bluff main `0edec82` (Parallelization).
 The existing bounded Worker, startup admission, host-slot locks, CLI commands,
 and SQLite artifact path remain available. The event runner uses that Worker.
@@ -38,6 +75,6 @@ verification directories. Shared resource-ledger exclusion across processes,
 cleanup quarantine, restart checkpoints and startup deadlines also have regression
 tests. CPU timings under emulation are not native-host capacity measurements.
 
-The CUDA fixture is included with exclusive GPU allocation and mocked boundary
-coverage. This port has not been rehearsed on NVIDIA hardware. The original
-Windows/CUDA report describes the earlier PR, not the current implementation.
+At the time of that earlier port, CUDA had mocked boundary coverage but had not
+been rehearsed on NVIDIA hardware. The October 8 verification above now exercises
+the merged implementation on the actual Windows/NVIDIA host.

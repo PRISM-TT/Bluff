@@ -1,0 +1,59 @@
+{
+  "appearances": 100,
+  "workers": 1,
+  "game": {
+    "players": 4,
+    "decks": 1,
+    "max_turns": 1000,
+    "position_points": [
+      5,
+      3,
+      2,
+      1
+    ]
+  },
+  "agent_policy": {
+    "cpu": 1,
+    "ram_bytes": 2147483648,
+    "scratch_bytes": 134217728,
+    "gpu_bytes": 6439305216,
+    "max_processes": 128,
+    "startup_seconds": 90,
+    "decision_seconds": 5
+  },
+  "host": {
+    "cpu": 4,
+    "ram_bytes": 4294967296,
+    "scratch_bytes": 1073741824,
+    "gpu_devices": {
+      "GPU-d769a7c3-698c-8cb8-4a66-f7dfc9c97cdf": 6439305216
+    }
+  },
+  "runtime": {
+    "max_restarts": 2,
+    "match_timeout": 600,
+    "stdout_limit": 67108864
+  },
+  "teams": [
+    {
+      "team": "own",
+      "image": "localhost:32768/bluff-own@sha256:98d79a0e78ed52948548328adba2df5fe39d82b2c6bce7536fb28c74e726cddd"
+    },
+    {
+      "team": "benchmark",
+      "image": "localhost:32768/bluff-benchmark@sha256:2b06067e2b50e97aab9c868696a2882f0940484f0ef2a94b750ee0bd6d142126"
+    },
+    {
+      "team": "heuristic",
+      "image": "localhost:32768/bluff-heuristic@sha256:5928bc771f186074c226e642a4c1e2a4d50487c916573c8ff75218a367fafbe8"
+    },
+    {
+      "team": "random",
+      "image": "localhost:32768/bluff-random@sha256:d28a02a5f01038df7fc0464bf6faa8928fbe74795ae638ea0ce19fbb3546a012"
+    },
+    {
+      "team": "ml",
+      "image": "localhost:32768/bluff-ml@sha256:5be807259b0aa6d5419c517c51d80a78f76f33f7dac1c381d4a1744a25a8b53f"
+    }
+  ]
+}

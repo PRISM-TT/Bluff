@@ -54,8 +54,11 @@ def main():
     global OUT
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=OUT)
-    args = parser.parse_args()
-    OUT = args.output.resolve()
+    parser.add_argument("--workers", type=int, default=1)
+    options = parser.parse_args()
+    if not 1 <= options.workers <= 64:
+        parser.error("--workers must be between 1 and 64")
+    OUT = options.output.resolve()
     if (OUT / "round" / "private-plan.json").exists():
         raise RuntimeError(
             "A frozen round already exists here. Use --output with a new directory, or resume event.json with triad_bluff.event."
@@ -191,7 +194,7 @@ def main():
         save("ml-training.json", training)
         manifest = {
             "appearances": 4,
-            "workers": 1,
+            "workers": options.workers,
             "game": {
                 "players": 4,
                 "decks": 1,

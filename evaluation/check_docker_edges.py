@@ -1,5 +1,6 @@
 """Additional real-container checks after verify_docker.py completed."""
 
+import argparse
 import json
 import subprocess
 import sys
@@ -17,7 +18,11 @@ from triad_bluff.submissions import docker_run_command, inspect_image
 
 
 def main():
-    output = ROOT / "evaluation" / "docker-verification"
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--output", type=Path, default=ROOT / "evaluation" / "docker-verification"
+    )
+    output = parser.parse_args().output.resolve()
     manifest = json.loads((output / "event.json").read_text())
     policy = ResourceLimits(**manifest["agent_policy"])
     pool = ResourcePool(**manifest["host"])

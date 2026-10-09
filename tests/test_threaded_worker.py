@@ -63,7 +63,7 @@ def test_cli_parallel_match_and_single_simulate_compatible(capsys):
                 "local",
                 "--trusted-development",
                 "--cmd",
-                f"{sys.executable} {FIXTURE}",
+                f'"{sys.executable}" "{FIXTURE}"',
                 "--games",
                 "4",
                 "--concurrency",
