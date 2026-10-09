@@ -1,5 +1,13 @@
 # Event runtime changes
 
+## Rehearsal watchdog reliability — 2026-10-09
+
+- Ignore incomplete heartbeat records and transient status-read failures without
+  extending the watchdog deadline. Invalid and future timestamps are rejected.
+- Write runner status atomically and supervise both guard processes so an
+  unexpected guard exit aborts the rehearsal. Cleanup failures still terminate
+  the runner. Add regression coverage for partial writes and guard failures.
+
 ## Small parallel CUDA rehearsal — 2026-10-08
 
 - The ML Dockerfile accepts `AGENT_GPU_BYTES`, defaulting to the previous 1 GiB.

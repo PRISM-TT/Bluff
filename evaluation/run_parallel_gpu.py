@@ -18,14 +18,17 @@ OUT = Path(os.environ.get('BLUFF_LOAD_OUTPUT', ROOT/'evaluation/gpu-parallel-12-
 sys.path.insert(0, str(ROOT/'src'))
 os.environ['PATH'] = str(Path(os.environ['LOCALAPPDATA'])/'Programs/DockerDesktop/resources/bin')+os.pathsep+os.environ['PATH']
 from load_probe import command, monitor
+from watchdog_health import supervise_guards
+
 from triad_bluff import engine, event, protocol
 from triad_bluff.local_runner import AgentProcess
+from triad_bluff.replay import atomic_write_json
 from triad_bluff.resources import ResourceLimits, ResourcePool
 from triad_bluff.submissions import docker_run_command, inspect_image
 
 
 def save(name, value):
-    (OUT/name).write_text(json.dumps(value, indent=2), encoding='utf-8')
+    atomic_write_json(OUT / name, value)
 
 
 def observe(stop):
@@ -115,14 +118,16 @@ def main():
     save('event.json', manifest)
     assert not command(['docker', 'ps', '-q', '--filter', 'name=triad-bluff-'])
     started = time.time()
-    save('run-status.json', {'started': started, 'pid': os.getpid(), 'status': 'running'})
+    run_status = {'started': started, 'pid': os.getpid(), 'status': 'running'}
+    save('run-status.json', run_status)
     os.environ['BLUFF_LOAD_OUTPUT'] = str(OUT)
     os.environ['BLUFF_LOAD_CONSOLE'] = str(ROOT/'evaluation/parallel-gpu-console.log')
     safety = [subprocess.Popen([sys.executable, str(ROOT/'evaluation'/script)],
                                creationflags=subprocess.CREATE_NO_WINDOW)
               for script in ('gpu_watchdog.py', 'watchdog_health.py')]
     stop = threading.Event()
-    probes = [threading.Thread(target=monitor, args=(OUT, stop, 2), daemon=True),
+    probes = [threading.Thread(target=supervise_guards, args=(OUT, safety, stop, run_status), daemon=True),
+              threading.Thread(target=monitor, args=(OUT, stop, 2), daemon=True),
               threading.Thread(target=observe, args=(stop,), daemon=True)]
     for probe in probes:
         probe.start()
@@ -157,10 +162,10 @@ def main():
                    'outcome_reasons': dict(Counter(r['outcome']['reason'] for r in records)),
                    'standings': standings}
         save('aggregate.json', summary)
-        save('run-status.json', {'started': started, 'finished': time.time(), 'status': 'completed'})
+        save('run-status.json', {**run_status, 'finished': time.time(), 'status': 'completed'})
         print(json.dumps(summary, indent=2), flush=True)
     except BaseException as exc:
-        save('run-status.json', {'started': started, 'finished': time.time(), 'status': 'failed',
+        save('run-status.json', {**run_status, 'finished': time.time(), 'status': 'failed',
                                  'error': f'{type(exc).__name__}: {exc}'})
         raise
     finally:
