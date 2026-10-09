@@ -65,8 +65,8 @@ See ../bluffSDK/docs/docker-submission.md in the sibling SDK checkout for the pa
 Images are inspected and preflighted before matches, including on resume.
 The per-agent agent_policy is a ceiling; labels declare each image's request.
 Each scheduled table is checked against the whole host before dispatch.
-The shared ResourcePool atomically reserves CPU, RAM, scratch, and exclusive
-GPU identifiers across concurrent games and releases them after cleanup. Set
+The shared ResourcePool atomically reserves CPU, RAM, scratch, and GPU
+allocations across concurrent games and releases them after cleanup. Set
 host.lock_dir to a shared absolute directory to extend accounting across
 organizer processes. The CLI uses --host-lock-dir for the same ledger.
 Concurrent dispatchers must agree on host capacity and worker count. Leases
@@ -79,9 +79,61 @@ verified device capacities to host.gpu_devices, e.g.
 `{"GPU-actual-uuid":17179869184}`. Configure real exclusive GPU/MIG identifiers;
 do not list overlapping MIG partitions and their parent GPU together. The
 operator is responsible for checking the host/device capacities and preventing
-other services from using those devices. A table with four GPU agents needs
-four assignable devices. --gpus all is never used. Software GPU byte quotas are
-not claimed; admission uses declared capacity and exclusive devices.
+other services from using those devices. With the default `host.gpu_mode` of
+`exclusive`, a table with four GPU agents needs four assignable devices.
+`--gpus all` is never used.
+
+### Sharing one GPU across agents
+
+Set these fields in `host` to admit multiple containers on the same device,
+within the same game and across parallel games:
+
+```json
+"gpu_mode": "shared",
+"gpu_max_agents_per_device": 4,
+"gpu_memory_fraction": 0.8
+```
+
+The byte capacities in `gpu_devices` are measured physical VRAM. Shared mode
+reserves only 80% by default, leaving headroom for CUDA contexts, libraries and
+other device overhead. Each image's `org.triad-bluff.gpu-bytes` label reserves
+that many bytes; both total bytes and active agent count must fit. For a 6 GiB
+device, four agents requesting 1 GiB each fit the default budget. The cap of four
+is global across games and organizer processes, not four per worker.
+
+Allocation is atomic for the entire table. Mixed CPU/GPU tables, multiple
+devices, release of individual leases, and uncertain-cleanup quarantine remain
+supported. Assignment searches feasible device combinations, including cases
+where a greedy packing would incorrectly reject a table. Shared leases persist
+per-device bytes and agent counts. Busy polling does not rewrite unchanged
+lease journals. In shared mode, the usual randomized scheduler needs no
+one-GPU-team-per-table constraint.
+
+The CLI exposes `--gpu-mode shared --gpu-max-agents-per-device 4
+--gpu-memory-fraction 0.8`. `workers` still bounds concurrent games, and each
+agent's CPU/RAM/scratch request must also fit. Four images requesting 2 GiB RAM
+each still require 8 GiB host RAM, independently of their GPU requirements.
+The basic ML Dockerfile now accepts `--build-arg AGENT_RAM_BYTES=805306368` for
+a 768 MiB request; choose/profiling-check that request before rebuilding images.
+Existing cached image labels do not change automatically.
+
+Docker passes `BLUFF_GPU_MEMORY_BYTES` to GPU agents. The basic ML agent sets
+PyTorch's CUDA caching-allocator fraction before loading weights onto the GPU.
+Other participant frameworks must respect the declared budget using their own
+allocator controls and include context/library overhead in profiling.
+[PyTorch documents the allocator limit](https://docs.pytorch.org/docs/stable/generated/torch.cuda.memory.set_per_process_memory_fraction.html).
+
+Shared access allows concurrent processes and driver scheduling. It does not
+provide hardware VRAM, fault isolation, a guaranteed compute percentage, or a
+hard quota on arbitrary CUDA allocations. Participant code can bypass a
+framework allocator limit. For isolation between untrusted submissions, retain
+exclusive GPU/MIG allocation; [NVIDIA documents these sharing limitations](https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/24.9.1/gpu-sharing.html).
+
+Changing GPU policy requires stopped dispatchers, verified container cleanup,
+and a new empty shared ledger directory. The versioned host profile prevents
+mixing old/exclusive and shared accounting. Use a new event output directory
+after this runtime change. No GPU hardware checks or games were run when adding
+this feature; verification used allocation, locking, and mocked allocator tests.
 
 Names contain a random per-launch UUID and seat. Docker runs with stdin open,
 no pull/network, read-only root, non-root UID, dropped capabilities, bounded

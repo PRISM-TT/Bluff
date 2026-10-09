@@ -26,6 +26,9 @@
     "ram_bytes": 34359738368,
     "scratch_bytes": 8589934592,
     "gpu_devices": {},
+    "gpu_mode": "exclusive",
+    "gpu_max_agents_per_device": 4,
+    "gpu_memory_fraction": 0.8,
     "lock_dir": "/path/to/shared/bluff-host-resources"
   },
   "runtime": {

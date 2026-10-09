@@ -3,9 +3,34 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
+import time
 from pathlib import Path
 from typing import Any
+
+_WINDOWS = os.name == "nt"
+
+
+def _replace_with_retry(source: Path, destination: Path) -> None:
+    """Bound retries when Windows scanners/readers briefly deny replacement."""
+    for attempt in range(11):
+        try:
+            os.replace(source, destination)
+            return
+        except PermissionError as exc:
+            if (
+                not _WINDOWS
+                or getattr(exc, "winerror", None) not in (5, 32, 33)
+                or attempt == 10
+            ):
+                raise
+            if attempt == 0:
+                logging.getLogger(__name__).warning(
+                    "Retrying atomic replacement after Windows sharing/access error: %s",
+                    destination,
+                )
+            time.sleep(min(0.01 * 2**attempt, 0.1))
 
 
 def public_replay(state: Any) -> dict[str, Any]:
@@ -44,4 +69,4 @@ def atomic_write_json(path: str | Path, payload: dict[str, Any]) -> None:
     temp.write_text(
         json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
-    os.replace(temp, destination)
+    _replace_with_retry(temp, destination)

@@ -71,9 +71,14 @@ def _execution_options(parser: argparse.ArgumentParser) -> None:
         action="append",
         default=[],
         metavar="ID=GIB",
-        help="exclusive GPU/MIG identifier and measured memory capacity",
+        help="physical GPU/MIG identifier and measured memory capacity",
     )
     parser.add_argument("--host-scratch-gib", type=float, default=10.0)
+    parser.add_argument(
+        "--gpu-mode", choices=("exclusive", "shared"), default="exclusive"
+    )
+    parser.add_argument("--gpu-max-agents-per-device", type=positive_int, default=4)
+    parser.add_argument("--gpu-memory-fraction", type=float, default=0.8)
     parser.add_argument(
         "--host-lock-dir",
         type=Path,
@@ -185,6 +190,9 @@ def _matches(args: argparse.Namespace) -> int:
                 int(args.host_ram_gib * 1024**3),
                 int(args.host_scratch_gib * 1024**3),
                 devices,
+                gpu_mode=args.gpu_mode,
+                gpu_max_agents_per_device=args.gpu_max_agents_per_device,
+                gpu_memory_fraction=args.gpu_memory_fraction,
                 lock_dir=args.host_lock_dir
                 or (
                     args.artifacts.resolve() / ".host-resources"

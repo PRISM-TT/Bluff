@@ -153,12 +153,42 @@ class ResourcePool:
     confirm container removal before clearing a stale lease from the ledger.
     """
 
-    def __init__(self, cpu, ram_bytes, scratch_bytes, gpu_devices=None, lock_dir=None):
+    def __init__(
+        self,
+        cpu,
+        ram_bytes,
+        scratch_bytes,
+        gpu_devices=None,
+        lock_dir=None,
+        gpu_mode="exclusive",
+        gpu_max_agents_per_device=4,
+        gpu_memory_fraction=0.8,
+    ):
         if type(cpu) not in (int, float) or not math.isfinite(cpu) or cpu <= 0:
             raise ValueError("host CPU capacity must be finite and positive")
         if any(type(v) is not int or v <= 0 for v in (ram_bytes, scratch_bytes)):
             raise ValueError("host RAM/scratch capacities must be positive integers")
         self.total = (float(cpu), ram_bytes, scratch_bytes)
+        if gpu_mode not in ("exclusive", "shared"):
+            raise ValueError("gpu_mode must be exclusive or shared")
+        if (
+            type(gpu_max_agents_per_device) is not int
+            or not 1 <= gpu_max_agents_per_device <= 64
+        ):
+            raise ValueError(
+                "gpu_max_agents_per_device must be an integer from 1 to 64"
+            )
+        if (
+            type(gpu_memory_fraction) not in (int, float)
+            or not math.isfinite(gpu_memory_fraction)
+            or not 0 < gpu_memory_fraction <= 1
+        ):
+            raise ValueError("gpu_memory_fraction must be finite and in (0, 1]")
+        self.gpu_mode = gpu_mode
+        self.gpu_max_agents = gpu_max_agents_per_device if gpu_mode == "shared" else 1
+        self.gpu_memory_fraction = (
+            float(gpu_memory_fraction) if gpu_mode == "shared" else 1.0
+        )
         self.gpus = dict(gpu_devices or {})
         if any(
             not isinstance(k, str) or not k or type(v) is not int or v <= 0
@@ -167,10 +197,18 @@ class ResourcePool:
             raise ValueError("invalid GPU device capacities")
         self.used = [0.0, 0, 0]
         self.busy = set()
+        self.gpu_used = {}
         self.leases = {}
         self.lock = Lock()
         self.directory = Path(lock_dir) if lock_dir is not None else None
-        self.profile = {"total": list(self.total), "gpus": self.gpus}
+        self.profile = {
+            "total": list(self.total),
+            "gpus": self.gpus,
+            "gpu_mode": gpu_mode,
+            "gpu_max_agents_per_device": self.gpu_max_agents,
+            "gpu_memory_fraction": self.gpu_memory_fraction,
+            "ledger_version": 2,
+        }
         self._slots = None
         if self.directory is not None:
             self._slots = HostSlots(self.directory, self.profile)
@@ -202,47 +240,77 @@ class ResourcePool:
                         "stale resource leases use a different host profile"
                     )
                 self.leases = {
-                    token: (tuple(req), set(devices))
+                    token: (tuple(req), devices)
                     for token, (req, devices) in data["leases"].items()
                 }
                 self.used = [
                     sum(req[i] for req, _ in self.leases.values()) for i in range(3)
                 ]
-                self.busy = set().union(
-                    *(devices for _, devices in self.leases.values())
-                )
+                self._refresh_gpu_usage()
                 try:
                     yield
                 finally:
                     data = {
                         "profile": self.profile,
                         "leases": {
-                            token: [list(req), sorted(devices)]
+                            token: [list(req), devices]
                             for token, (req, devices) in self.leases.items()
                         },
                     }
-                    atomic_write_json(ledger, data)
+                    # Waiting for GPU capacity must not rewrite an unchanged journal.
+                    if not raw or json.loads(raw) != data:
+                        atomic_write_json(ledger, data)
 
-    def _devices(self, requirements, busy):
+    def _refresh_gpu_usage(self):
+        self.gpu_used = {}
+        for _, allocation in self.leases.values():
+            for device, reservation in allocation.items():
+                used = self.gpu_used.setdefault(device, {"bytes": 0, "agents": 0})
+                used["bytes"] += reservation["bytes"]
+                used["agents"] += reservation["agents"]
+        self.busy = set(self.gpu_used)
+
+    def _devices(self, requirements, usage):
         allocated = [None] * len(requirements)
-        selected = set()
-        for index in sorted(
-            range(len(requirements)), key=lambda i: -requirements[i].gpu_bytes
-        ):
+        remaining = {
+            dev: [
+                int(mem * self.gpu_memory_fraction)
+                - usage.get(dev, {}).get("bytes", 0),
+                self.gpu_max_agents - usage.get(dev, {}).get("agents", 0),
+            ]
+            for dev, mem in self.gpus.items()
+        }
+        ordered = sorted(
+            (i for i, req in enumerate(requirements) if req.gpu_bytes),
+            key=lambda i: -requirements[i].gpu_bytes,
+        )
+        failed = set()
+
+        def place(position):
+            if position == len(ordered):
+                return True
+            state = (position, tuple(sorted(tuple(v) for v in remaining.values())))
+            if state in failed:
+                return False
+            index = ordered[position]
             need = requirements[index].gpu_bytes
-            if not need:
-                continue
-            free = sorted(
-                (mem, dev)
-                for dev, mem in self.gpus.items()
-                if mem >= need and dev not in selected and dev not in busy
-            )
-            if not free:
-                return None
-            _, device = free[0]
-            allocated[index] = device
-            selected.add(device)
-        return allocated
+            seen = set()
+            for dev in sorted(remaining, key=lambda d: (remaining[d][0], d)):
+                free, slots = remaining[dev]
+                if free < need or slots < 1 or (free, slots) in seen:
+                    continue
+                seen.add((free, slots))
+                cost = need if self.gpu_mode == "shared" else self.gpus[dev]
+                remaining[dev] = [free - cost, slots - 1]
+                allocated[index] = dev
+                if place(position + 1):
+                    return True
+                remaining[dev] = [free, slots]
+                allocated[index] = None
+            failed.add(state)
+            return False
+
+        return allocated if place(0) else None
 
     def check_capacity(self, requirements):
         requested = (
@@ -252,30 +320,41 @@ class ResourcePool:
         )
         if any(a > b for a, b in zip(requested, self.total)):
             raise ValueError("one match exceeds host CPU/RAM/scratch capacity")
-        if self._devices(requirements, set()) is None:
-            raise ValueError("one match cannot fit configured exclusive GPUs")
+        if self._devices(requirements, {}) is None:
+            raise ValueError(
+                "one match cannot fit configured GPU memory/agent capacity"
+            )
         return requested
 
     def acquire(self, requirements):
         requested = self.check_capacity(requirements)
         with self._accounting():
-            devices = self._devices(requirements, self.busy)
+            devices = self._devices(requirements, self.gpu_used)
             if devices is None or any(
                 a + b > c for a, b, c in zip(self.used, requested, self.total)
             ):
                 return None
             token = uuid.uuid4().hex
-            selected = {d for d in devices if d is not None}
+            selected = {}
+            for requirement, device in zip(requirements, devices):
+                if device is not None:
+                    reservation = selected.setdefault(device, {"bytes": 0, "agents": 0})
+                    reservation["bytes"] += (
+                        requirement.gpu_bytes
+                        if self.gpu_mode == "shared"
+                        else self.gpus[device]
+                    )
+                    reservation["agents"] += 1
             self.leases[token] = (requested, selected)
             self.used = [a + b for a, b in zip(self.used, requested)]
-            self.busy.update(selected)
+            self._refresh_gpu_usage()
             return token, devices
 
     def release(self, token):
         with self._accounting():
-            requested, selected = self.leases.pop(token)
+            requested, _selected = self.leases.pop(token)
             self.used = [a - b for a, b in zip(self.used, requested)]
-            self.busy.difference_update(selected)
+            self._refresh_gpu_usage()
 
     def close(self):
         if self._slots is not None:

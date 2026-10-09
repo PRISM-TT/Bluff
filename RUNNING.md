@@ -1,9 +1,40 @@
 # Running and configuring the Bluff event runtime
 
+## Enable GPU sharing without launching an event
+
+`event.shared.json` is already prepared for this laptop: two workers, shared GPU
+mode, four GPU-agent slots, 80% usable VRAM, eight reserved CPUs, six GiB RAM,
+and a fresh shared host-ledger path. No event was launched with it. Its cached
+images retain their previous labels; rebuild the ML image to use the new
+PyTorch allocator-budget helper, then replace that image digest in the manifest.
+
+The default remains exclusive allocation. To enable sharing in your local
+manifest from the repository root, run these configuration-only commands:
+
+```powershell
+$config = Get-Content event.local.json -Raw | ConvertFrom-Json
+$config.host | Add-Member -NotePropertyName gpu_mode -NotePropertyValue shared -Force
+$config.host | Add-Member -NotePropertyName gpu_max_agents_per_device -NotePropertyValue 4 -Force
+$config.host | Add-Member -NotePropertyName gpu_memory_fraction -NotePropertyValue 0.8 -Force
+$config.host | Add-Member -NotePropertyName lock_dir -NotePropertyValue "$PWD/event-output/shared-host-resources" -Force
+$config.workers = 2
+$config | ConvertTo-Json -Depth 20 | Set-Content event.shared.json -Encoding utf8
+```
+
+Four agents requesting 1 GiB VRAM each can share a 6 GiB GPU under that policy.
+The four-agent cap applies across all parallel games. CPU/RAM budgets still
+apply; reduce the ML fixture's declared RAM only after profiling and rebuild
+the image to update its labels. GPU sharing has not been hardware-rehearsed.
+See [GPU sharing details](docs/event-runtime.md#sharing-one-gpu-across-agents).
+Changing this policy requires a fresh host ledger and new event output.
+
+The future event command is `python -m triad_bluff.event event.shared.json
+--output event-output/shared-run-001`. It was not executed for this change.
+
 The organizer supports native Windows and POSIX hosts using Docker Linux
 containers. It uses the shared parallel Worker dispatcher from `main`. Give
 every organizer process on the same host the same absolute `host.lock_dir`
-to coordinate game/startup slots and CPU, RAM, scratch, and exclusive GPU leases.
+to coordinate game/startup slots and CPU, RAM, scratch, and GPU leases.
 For example, add `"lock_dir": "C:/bluff-runtime/host-resources"` inside `host`
 on Windows, or `"lock_dir": "/var/lib/bluff-runtime/host-resources"` on Linux.
 
@@ -153,7 +184,10 @@ python -m triad_bluff.event event.local.json --output $runDir
 | `host.cpu` | Total CPU budget available to all active agents. |
 | `host.ram_bytes` | Aggregate agent RAM budget, after reserving memory for the host/engine/Docker. |
 | `host.scratch_bytes` | Aggregate temporary-storage budget. |
-| `host.gpu_devices` | Map of verified exclusive GPU UUIDs to physical capacity in bytes. Current file identifies this laptop's RTX 4050. |
+| `host.gpu_devices` | Map of verified physical GPU/MIG UUIDs to capacity in bytes. Current file identifies this laptop's RTX 4050. |
+| `host.gpu_mode` | `exclusive` (default) or `shared` for multiple GPU agents on one device. |
+| `host.gpu_max_agents_per_device` | Global concurrent agent cap per device in shared mode; default 4. |
+| `host.gpu_memory_fraction` | Fraction of physical VRAM admitted in shared mode; default 0.8. |
 | `runtime.max_restarts` | Nonnegative restart allowance per seat per game; exhausted allowance leaves that seat on legal fallback actions. |
 | `runtime.match_timeout` | Seconds allowed for agent execution in a match. Afterward the engine completes remaining decisions with fallbacks and cleans up. |
 | `runtime.stdout_limit` | Total stdout bytes allowed per container attempt. Individual protocol lines are separately limited to 4 MiB. |
@@ -193,10 +227,11 @@ their declared limits. Raising a policy ceiling does not increase an image's
 allocation. To change its request, rebuild the image with updated labels and
 use its new immutable digest in a fresh event.
 
-GPU reservations assign entire devices exclusively, rather than enforcing a
-software VRAM quota. One table with two GPU agents needs two configured GPUs.
-This laptop has one configured GPU; the current roster has exactly one GPU
-agent. Concurrent games requiring it will wait for its reservation to be freed.
+The original `event.local.json` reserves GPU devices exclusively. In that mode,
+two GPU agents in a table need two devices, and games requiring this laptop's
+single GPU wait for it. `event.shared.json` instead admits concurrent agents
+by declared VRAM and agent slots. This is scheduling admission, not a hard
+hardware VRAM quota. See the sharing configuration at the beginning of this guide.
 
 ## 4. Read results
 
@@ -342,3 +377,46 @@ python -m unittest discover -s tests -p test_runtime_unittest.py -v
 
 Further details: `docs/event-runtime.md`,
 `bluffSDK/docs/docker-submission.md`, and `evaluation/DOCKER_VERIFICATION.md`.
+
+
+## Small parallel CUDA verification
+
+The Windows Docker Desktop rehearsal uses 12 copies of the basic CUDA agent,
+five games per team (15 games total), four players, one deck and 5/3/2/1 points.
+An eight-container probe verifies CUDA coexistence and overlapping inference
+requests before the scored two-worker event. The GPU remains driver scheduled.
+See [the completed report](evaluation/parallel-gpu-verification/REPORT.md) and
+[aggregate results](evaluation/parallel-gpu-verification/aggregate.json).
+
+From this repository in PowerShell, with Docker Desktop running and NVIDIA GPU
+support enabled:
+
+```powershell
+$env:BLUFF_LOAD_OUTPUT = Join-Path $PWD "evaluation/gpu-parallel-fresh-run"
+python evaluation/prepare_parallel_gpu.py
+python evaluation/run_parallel_gpu.py > evaluation/parallel-gpu-console.log 2>&1
+python evaluation/report_parallel_gpu.py
+```
+
+Preparation requires at least eight Docker CPUs, seven GiB Docker RAM, and GPU
+capacity for eight 512 MiB requests within the 80% reservation limit. It builds
+from the ML Dockerfile by default (training is on CPU during the image build).
+To reuse a compatible already-built CUDA image and its trained weights, set
+`$env:BLUFF_CUDA_BASE_IMAGE` to that local image reference before preparation.
+The new image gets the updated participant source and memory labels, is pinned
+through a temporary registry, and stays cached after the registry is removed.
+The temporary registry has no credentials: run preparation on a trusted local
+network. Runtime participant containers remain disconnected from the network.
+
+The independent watchdog aborts at 80 C, GPU telemetry failure or detected CUDA
+errors; the heartbeat guard aborts if safety monitoring stops. The harness
+requires no other `triad-bluff-` containers to be running, because emergency
+cleanup targets that namespace. These Windows rehearsal guards are helpers,
+not a general production health supervisor. Use a fresh output directory for
+each run. Private game seeds, traces and live logs are ignored by Git.
+
+The observed peak host RAM was 15.32 of 15.65 GiB, so keep this laptop at the
+tested two-game/eight-agent capacity. The completed 15-game hardware run used
+the root-level versions of these scripts; the repository copies have portable
+repository paths, GPU discovery and optional cached-image preparation. Those
+packaging adjustments were syntax checked without repeating GPU games.

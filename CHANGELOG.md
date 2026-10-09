@@ -1,6 +1,86 @@
 # Event runtime changes
 
+## Rehearsal watchdog reliability — 2026-10-09
+
+- Ignore incomplete heartbeat records and transient status-read failures without
+  extending the watchdog deadline. Invalid and future timestamps are rejected.
+- Write runner status atomically and supervise both guard processes so an
+  unexpected guard exit aborts the rehearsal. Cleanup failures still terminate
+  the runner. Add regression coverage for partial writes and guard failures.
+
+## Small parallel CUDA rehearsal — 2026-10-08
+
+- The ML Dockerfile accepts `AGENT_GPU_BYTES`, defaulting to the previous 1 GiB.
+  Its README documents RAM/GPU build arguments and the verification image.
+- `evaluation/prepare_parallel_gpu.py` repackages the cached CUDA image and
+  weights with updated participant source, 768 MiB RAM and 512 MiB declared GPU
+  memory. A temporary registry pins its immutable digest and is then removed.
+- `evaluation/run_parallel_gpu.py` runs an eight-container CUDA coexistence
+  and concurrent SDK inference probe, then 12 CUDA teams with five appearances
+  each (15 games), two workers, one deck, four players and 5/3/2/1 scoring. The
+  shared host has eight GPU slots, 80% VRAM reservation capacity, eight CPU cores
+  and six GiB RAM. It uses the ordinary randomized scheduler without GPU-specific
+  opponent restrictions and saves traces, standings and concurrency/load evidence.
+- `evaluation/gpu_watchdog.py` accepts `BLUFF_LOAD_CONSOLE` so driver-error
+  scanning follows the current rehearsal log. The independent 80 C cutoff,
+  telemetry failure abort and heartbeat watchdog remain enabled.
+- Artifacts live in `evaluation/gpu-parallel-12-teams-5-games/`; its report records
+  observed concurrency, results and load. Source helpers and a public aggregate report are included in this separate GPU sharing branch. Hidden traces, seeds and raw logs remain local.
+
+## Configurable GPU sharing — 2026-10-08
+
+- `resources.py` adds exclusive/shared policies, a global per-device agent cap,
+  declared VRAM reservations and configurable memory headroom. Exact table
+  assignment supports multiple GPU participants on one device and across games.
+  Versioned persistent leases track bytes/counts and retain cleanup quarantine;
+  releasing one lease preserves other leases on the same GPU. Idle allocation
+  polling no longer rewrites an unchanged journal.
+- `cli.py` exposes GPU mode, agent cap and memory fraction; event manifests pass
+  these fields through the existing host configuration. `examples/event.json`
+  includes explicit exclusive defaults. The event scheduler remains randomized.
+  `event.shared.json` prepares this laptop's cached roster with two workers,
+  a four-agent shared GPU cap, 80% VRAM, eight CPUs, six GiB RAM and a fresh
+  shared ledger path. This is configuration only; the cached images were not
+  rebuilt or altered.
+- `submissions.py` adds `BLUFF_GPU_MEMORY_BYTES` to GPU container environments.
+  The basic ML agent calls the new `gpu_budget.py` helper to configure PyTorch's
+  caching-allocator fraction before GPU weights are loaded. Its Dockerfile now
+  accepts a RAM build argument; the existing 2 GiB default remains unchanged.
+- `RUNNING.md` and `docs/event-runtime.md` document enabling sharing, physical
+  VRAM/headroom, CPU/RAM limits, ledger migration and the lack of hard hardware
+  isolation for shared arbitrary CUDA code. No SDK wire contracts changed.
+  Organizer and ML-fixture READMEs also describe the new shared policy and
+  allocator helper. Allocation-only checks: 29 passed; lint/syntax checks passed.
+- Allocation-only tests cover sharing, independent release, headroom, concurrent
+  admission, multi-device packing, persistent cross-process accounting,
+  quarantine, policy mismatch, Docker argv and mocked PyTorch budgets. No games,
+  participant containers, image builds, or GPU work were run for this change.
+
 ## Parallel runtime merge — 2026-10-08
+
+### Load rehearsal follow-up
+
+- A two-worker, 20-team Docker/GPU load rehearsal exposed an intermittent Windows
+  access/sharing denial during atomic lease-journal replacement after 59 games.
+  `replay.py` now retries Windows errors 5/32/33 with bounded backoff (11 attempts,
+  under one second of planned sleep). Atomic replacement remains intact;
+  persistent denials propagate, and POSIX permissions are not retried.
+- Added regression checks for eventual atomic success, bounded persistent
+  failure, and immediate POSIX failure. Full load results remain private in the
+  workspace evaluation directory and are excluded from the original PR checks.
+- Fresh rehearsal completed 500 games for 20 simulated team identities, with
+  100 appearances per team and 25 in each seat, one deck and four players.
+  Scores totaled 5,500 using 5/3/2/1 position rewards. Runtime: 62.04 minutes;
+  zero game faults/fallbacks. Four Windows write operations recovered via retry.
+  GPU temperature peaked at 54 C; automatic abort threshold was 80 C.
+- Final regression checks: Windows 55 passed including CPU Docker lifecycle;
+  Linux 54 passed and one optional nested-Docker test skipped. Container cleanup
+  and empty resource leases were verified. Runtime fix remains uncommitted.
+- Private workspace evaluation helpers provide the constrained schedule, host/
+  Docker/NVIDIA sampling, independent GPU watchdog and heartbeat guard, and
+  aggregate/trace validation. The one-GPU test excludes ML-versus-ML tables;
+  GPU sharing has not been redesigned. Report and raw artifacts are in the
+  workspace `evaluation/load-20-teams-100-games-v2/` directory outside this repo.
 
 - Merged the current organizer `main` (b9222e2) into the PR branch. Kept its
   shared Worker dispatcher, bounded parallel scheduling, startup admission,
