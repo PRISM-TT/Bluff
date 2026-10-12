@@ -16,9 +16,10 @@ The engine is authoritative. Participant programs receive only the observation
 returned by `observe(state, seat)` and submit structured semantic actions. Full
 card identities and sealed challenge choices remain in organizer state.
 
-See `docs/ruleset.md` and `docs/protocol.md` for the frozen-in-code draft
-variant. The participant starter is in `../bluffSDK`; the private benchmark
-agent is in `../bluffEngine`.
+See `docs/rulebook.md` for the player-facing guide, and `docs/ruleset.md` and
+`docs/protocol.md` for the engine rules and protocol. The participant starter
+is in `../bluffSDK`, participant fixtures are in `../BluffSDK-agents`, and the
+private benchmark agent is in `../bluffEngine`.
 
 ## Parallel games
 
@@ -83,10 +84,11 @@ Private outputs contain hidden hands and seeds. See the
 [event runtime guide](docs/event-runtime.md) for image contracts, resume,
 cleanup recovery, and hardware verification.
 
-The SDK and benchmark stay in the sibling `../bluffSDK` and `../bluffEngine`
-repositories. `tools/update_contracts.py` regenerates their contract copies
-and the bundled verification agents, writing LF bytes before recording hashes.
-Run it from this checkout after editing the organizer contract.
+The SDK, agent fixtures, and benchmark stay in the sibling `../bluffSDK`,
+`../BluffSDK-agents`, and `../bluffEngine` repositories.
+`tools/update_contracts.py` regenerates their contract copies, writing LF bytes
+before recording hashes. Run it from this checkout after editing the organizer
+contract.
 
 CPU Docker rehearsal (six participants, parallel games and resume):
 

@@ -38,9 +38,17 @@ def main():
     specs = [
         ("sdk", ROOT.parent / "bluffSDK", []),
         ("benchmark", ROOT.parent / "bluffEngine", []),
-        ("own", ROOT / "bluff-agent", []),
-        ("heuristic", ROOT / "bluff-baselines", ["--build-arg", "POLICY=heuristic"]),
-        ("random", ROOT / "bluff-baselines", ["--build-arg", "POLICY=random"]),
+        ("own", ROOT.parent / "BluffSDK-agents/agents/bluff-agent", []),
+        (
+            "heuristic",
+            ROOT.parent / "BluffSDK-agents/agents/bluff-baselines",
+            ["--build-arg", "POLICY=heuristic"],
+        ),
+        (
+            "random",
+            ROOT.parent / "BluffSDK-agents/agents/bluff-baselines",
+            ["--build-arg", "POLICY=random"],
+        ),
         ("typescript", ROOT.parent / "bluffSDK/templates/typescript", []),
     ]
     call(

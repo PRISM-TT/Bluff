@@ -55,7 +55,8 @@ USER 10000:10000
         else:
             args = ['--build-arg', 'AGENT_RAM_BYTES=805306368',
                     '--build-arg', 'AGENT_GPU_BYTES=536870912']
-        print(cmd('build', *args, '-t', tag, str(ROOT/'bluff-ml-agent')), flush=True)
+        print(cmd('build', *args, '-t', tag,
+                  str(ROOT.parent/'BluffSDK-agents/agents/bluff-ml-agent')), flush=True)
         print(cmd('push', tag), flush=True)
         image = json.loads(cmd('image', 'inspect', tag))[0]
         reference = next(d for d in image['RepoDigests'] if d.startswith(f'127.0.0.1:{port}/bluff-ml-shared@'))

@@ -1,6 +1,5 @@
 """Regressions for porting event behavior onto the existing dispatcher."""
 
-import hashlib
 import json
 import subprocess
 import sys
@@ -17,33 +16,6 @@ from triad_bluff.worker import MatchJob, Worker
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests/fixture_agent.py"
-
-
-def test_bundled_contracts_match_the_authoritative_source():
-    expected = (
-        (ROOT / "src/triad_bluff/protocol.py")
-        .read_text()
-        .replace(
-            "from .engine import PROTOCOL_VERSION, RULESET_VERSION",
-            'PROTOCOL_VERSION = "1.0"\nRULESET_VERSION = "triad-bluff-v1"',
-        )
-        .encode()
-    )
-    for bundle in ("bluff-agent", "bluff-baselines", "bluff-ml-agent"):
-        folder = ROOT / bundle / "src/bluff_agent"
-        vendor = json.loads((folder / "VENDOR.json").read_text())
-        assert (folder / "protocol.py").read_bytes() == expected
-        assert vendor == json.loads((folder / "schemas/VENDOR.json").read_text())
-        assert (
-            vendor["protocol_sha256"]
-            == "sha256:" + hashlib.sha256(expected).hexdigest()
-        )
-        for name, recorded in vendor["schema_sha256"].items():
-            raw = (folder / "schemas" / f"{name}.json").read_bytes()
-            assert (
-                raw == (ROOT / "src/triad_bluff/schemas" / f"{name}.json").read_bytes()
-            )
-            assert recorded == "sha256:" + hashlib.sha256(raw).hexdigest()
 
 
 def test_configured_games_use_existing_parallel_worker(tmp_path):

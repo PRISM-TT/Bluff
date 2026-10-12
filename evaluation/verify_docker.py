@@ -13,6 +13,8 @@ import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+SDK_ROOT = ROOT.parent / "bluffSDK"
+AGENTS_ROOT = ROOT.parent / "BluffSDK-agents/agents"
 ENGINE_ROOT = ROOT / "Bluff" if (ROOT / "Bluff" / "src").is_dir() else ROOT
 BENCHMARK_ROOT = ROOT / "bluffEngine"
 if not (BENCHMARK_ROOT / "src/benchmark_agent.py").is_file():
@@ -80,11 +82,19 @@ def main():
         },
     )
     specs = [
-        ("own", "bluff-agent", []),
+        ("own", str(AGENTS_ROOT / "bluff-agent"), []),
         ("benchmark", str(BENCHMARK_ROOT), []),
-        ("heuristic", "bluff-baselines", ["--build-arg", "POLICY=heuristic"]),
-        ("random", "bluff-baselines", ["--build-arg", "POLICY=random"]),
-        ("ml", "bluff-ml-agent", []),
+        (
+            "heuristic",
+            str(AGENTS_ROOT / "bluff-baselines"),
+            ["--build-arg", "POLICY=heuristic"],
+        ),
+        (
+            "random",
+            str(AGENTS_ROOT / "bluff-baselines"),
+            ["--build-arg", "POLICY=random"],
+        ),
+        ("ml", str(AGENTS_ROOT / "bluff-ml-agent"), []),
     ]
     registry = "bluff-verify-registry-" + uuid.uuid4().hex[:12]
     call(

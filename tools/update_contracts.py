@@ -12,6 +12,7 @@ SDK_ROOT = (
     if (ROOT / "bluffSDK/src/agent.py").is_file()
     else ROOT.parent / "bluffSDK"
 )
+AGENTS_ROOT = ROOT.parent / "BluffSDK-agents/agents"
 BENCHMARK_ROOT = (
     ROOT / "bluffEngine"
     if (ROOT / "bluffEngine/src/benchmark_agent.py").is_file()
@@ -78,10 +79,10 @@ def main():
         schemas[path.name] = path.read_bytes()
     for target in (
         SDK_ROOT / "src/bluff_agent",
-        ROOT / "bluff-agent/src/bluff_agent",
+        AGENTS_ROOT / "bluff-agent/src/bluff_agent",
         BENCHMARK_ROOT / "src/bluff_benchmark",
-        ROOT / "bluff-baselines/src/bluff_agent",
-        ROOT / "bluff-ml-agent/src/bluff_agent",
+        AGENTS_ROOT / "bluff-baselines/src/bluff_agent",
+        AGENTS_ROOT / "bluff-ml-agent/src/bluff_agent",
     ):
         (target / "protocol.py").write_text(protocol, encoding="utf-8", newline="\n")
         if target.name == "bluff_benchmark":

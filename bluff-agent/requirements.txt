@@ -1,1 +1,0 @@
-# Triad Bluff tournament agent: Python standard library only, no third-party deps.

@@ -48,7 +48,8 @@ and SQLite artifact path remain available. The event runner uses that Worker.
 - Benchmark: 5 Python tests passed; contract hashes and the benchmark harness passed.
 - TypeScript: clean npm install/build and 2 protocol/lifecycle tests passed.
 - Changed organizer runtime and verification tools passed Ruff checks. The
-  historical `evaluation/before/strategy.py` is preserved without reformatting.
+  historical `BluffSDK-agents/agents/bluff-agent/history/strategy.py` is
+  preserved without reformatting.
 
 ## Real Docker CPU rehearsal
 

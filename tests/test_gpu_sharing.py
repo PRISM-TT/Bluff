@@ -1,6 +1,5 @@
 """Allocation-only GPU sharing checks: no games, Docker launches, or CUDA use."""
 
-import importlib.util
 import json
 import os
 import subprocess
@@ -8,7 +7,6 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier
-from types import SimpleNamespace
 
 import pytest
 from triad_bluff.resources import ResourceLimits, ResourcePool
@@ -154,39 +152,3 @@ def test_docker_argv_passes_budget_without_launching_a_container():
     )
     assert "BLUFF_GPU_MEMORY_BYTES=" + str(GIB) in command
     assert command[command.index("--gpus") + 1] == "device=GPU-A"
-
-
-def load_budget_module():
-    spec = importlib.util.spec_from_file_location(
-        "gpu_budget", ROOT / "bluff-ml-agent/src/gpu_budget.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def test_ml_allocator_budget_without_real_torch_or_gpu(monkeypatch):
-    calls = []
-    fake = SimpleNamespace(
-        cuda=SimpleNamespace(
-            get_device_properties=lambda device: SimpleNamespace(total_memory=6 * GIB),
-            set_per_process_memory_fraction=lambda fraction, device: calls.append(
-                (fraction, device)
-            ),
-        )
-    )
-    monkeypatch.setenv("BLUFF_GPU_MEMORY_BYTES", str(GIB))
-    assert load_budget_module().configure_gpu_memory(fake) == GIB
-    assert calls == [(1 / 6, 0)]
-
-
-@pytest.mark.parametrize("budget", ["0", "-1", "nonsense", str(7 * GIB)])
-def test_invalid_ml_budget_rejected_without_gpu(budget, monkeypatch):
-    fake = SimpleNamespace(
-        cuda=SimpleNamespace(
-            get_device_properties=lambda device: SimpleNamespace(total_memory=6 * GIB)
-        )
-    )
-    monkeypatch.setenv("BLUFF_GPU_MEMORY_BYTES", budget)
-    with pytest.raises(RuntimeError, match="Invalid GPU memory budget"):
-        load_budget_module().configure_gpu_memory(fake)

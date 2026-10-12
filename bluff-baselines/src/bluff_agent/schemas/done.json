@@ -1,1 +1,0 @@
-{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","required":["type","request_id"],"properties":{"type":{"const":"done"},"request_id":{"type":"string","minLength":1}},"additionalProperties":false}
