@@ -6,9 +6,9 @@ Triad Bluff is a shedding and deduction game: get rid of your cards by placing t
 
 Be among the first players to empty your hand. A standard game has four players and one 52-card deck, with no jokers. Cards have four suits and thirteen ranks: Ace, 2 through 10, Jack, Queen, and King. Suits have no gameplay effect.
 
-The deck is shuffled and dealt one card at a time around the table. In the four-player, one-deck game, each player starts with 13 cards. With other event settings, hand sizes differ by at most one card. The starting player is selected randomly. There is no draw deck; played cards form a shared pile.
+The deck is shuffled and dealt one card at a time around the table. In the four-player, one-deck game, each player starts with 13 cards. With other generic SDK/local settings, hand sizes differ by at most one card. The starting player is selected randomly. There is no draw deck; played cards form a shared pile.
 
-Events may configure four to eight players and one to eight decks. Each deck adds one card of each suit for every rank. The event's player count, deck count, turn limit, and points per placement are shown in its configuration.
+The generic SDK/local runtime supports four to eight players and one to eight decks. Each deck adds one card of each suit for every rank. TechTatva 2026 uses four players and one deck, as specified by the participant rulebook. Its turn limit and points per placement are shown in the event configuration.
 
 ## Placing cards
 
@@ -47,7 +47,7 @@ Default four-player scoring is:
 | 3rd | 2 |
 | 4th | 1 |
 
-Other events can configure a different number of players and a fixed, non-increasing reward for each placement. At the turn limit, unfinished players share the rewards for the places still open. For example, with default scoring, if only the first player has finished, the other three each receive 2 points (the remaining 3 + 2 + 1 points divided three ways).
+Other generic SDK/local games can configure a different number of players and a fixed, non-increasing reward for each placement. At the turn limit, unfinished players share the rewards for the places still open. For example, with default scoring, if only the first player has finished, the other three each receive 2 points (the remaining 3 + 2 + 1 points divided three ways).
 
 ## Tournament ranking
 

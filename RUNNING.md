@@ -53,7 +53,10 @@ python evaluation/check_docker_edges.py --output evaluation/docker-verification-
 
 ## Fresh GitHub checkout
 
-The current laptop already has the images named in `event.local.json`. On a new
+The image digests in `event.local.json` and `event.shared.json` are frozen local
+verification snapshots created before the current 1 GiB RAM/VRAM, 1 GiB scratch
+and 60-second startup caps. Their labels exceed current policy; regenerate the
+manifest and rebuild images before using either configuration for a new event. On a new
 checkout, build local images first; the cached localhost digests belong to the
 original laptop and cannot be pulled from an external registry. In PowerShell:
 
@@ -136,7 +139,7 @@ $config.game.players = 4
 $config.game.decks = 2
 $config.game.max_turns = 1000
 $config.game.position_points = @(10, 6, 3, 0)
-$config.agent_policy.startup_seconds = 90
+$config.agent_policy.startup_seconds = 60
 $config.agent_policy.decision_seconds = 5
 $config.runtime.match_timeout = 600
 $config | ConvertTo-Json -Depth 20 | Set-Content event.local.json -Encoding utf8
@@ -179,7 +182,7 @@ python -m triad_bluff.event event.local.json --output $runDir
 | `agent_policy.scratch_bytes` | Maximum temporary-storage request allowed per image. |
 | `agent_policy.gpu_bytes` | Maximum declared GPU-memory requirement allowed per image; 0 excludes GPU images. |
 | `agent_policy.max_processes` | Per-container process/thread limit. Current setting 128. |
-| `agent_policy.startup_seconds` | Deadline for initialization/preflight startup. Current 90 seconds supports CUDA initialization. |
+| `agent_policy.startup_seconds` | Deadline for initialization/preflight startup. The participant rulebook sets this to 60 seconds. |
 | `agent_policy.decision_seconds` | Deadline for one act request, including writing and receiving the response. Current 5 seconds. |
 | `host.cpu` | Total CPU budget available to all active agents. |
 | `host.ram_bytes` | Aggregate agent RAM budget, after reserving memory for the host/engine/Docker. |
@@ -216,9 +219,8 @@ python -m triad_bluff.event event.local.json --output event-output/five-player-0
 ```
 
 All current images request one CPU each, so five players need a host CPU budget
-of at least five. The existing 4 GiB RAM budget fits this roster: the ML image
-requests 2 GiB and each of the four CPU images requests 256 MiB. Eight-player
-preflight was verified, but running eight-player tables needs at least eight
+of at least five. The host budget must fit all image requests; each image is capped at 1 GiB RAM
+by the participant rulebook. Eight-player preflight was verified, but running eight-player tables needs at least eight
 actual roster entries and a host budget that fits each possible table.
 
 `agent_policy` values are **ceilings**, not overrides of image requests. CPU/RAM/

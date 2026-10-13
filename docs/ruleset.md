@@ -109,10 +109,11 @@ places equally among unfinished players:
 | First only | First keeps 5; remaining three get 2 each |
 | First and second | They keep 5 and 3; remaining two get 1.5 each |
 
-This partial-tie policy is a proposed difference from current UNO, whose scorer
-awards 2.75 to everyone on a turn-limit draw even if placements were recorded.
-It prevents later players from erasing a finish already earned. Do not rank
-unfinished players by hand size. Every game allocates a total of 11 points.
+This policy matches the current UNO event scorer: confirmed finishes stand and
+only unfinished players share the remaining placement points. Older UNO legacy
+scoring artifacts may show 2.75 for every player on a partial turn-limit draw;
+they do not define current event scoring. Do not rank unfinished players by hand
+size. Every game allocates a total of 11 points.
 
 ## 7. Fault fallback
 

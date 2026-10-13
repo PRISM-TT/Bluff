@@ -118,9 +118,9 @@ The CLI exposes `--gpu-mode shared --gpu-max-agents-per-device 4
 --gpu-memory-fraction 0.8`. `workers` still bounds concurrent games, and each
 agent's CPU/RAM/scratch request must also fit. Four images requesting 1 GiB RAM
 each still require 4 GiB host RAM, independently of their GPU requirements.
-The basic ML Dockerfile now accepts `--build-arg AGENT_RAM_BYTES=805306368` for
-a 768 MiB request; choose/profiling-check that request before rebuilding images.
-Existing cached image labels do not change automatically.
+Participant images may request at most 1 GiB RAM and 1 GiB temporary storage, and
+startup is limited to 60 seconds. Existing cached image labels do not change
+automatically; rebuild them under the current limits before using them in a new event.
 
 Docker passes `BLUFF_GPU_MEMORY_BYTES` to GPU agents. The basic ML agent sets
 PyTorch's CUDA caching-allocator fraction before loading weights onto the GPU.
