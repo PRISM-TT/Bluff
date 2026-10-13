@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+import threading
 from collections.abc import Iterable, Iterator
 from contextlib import closing
 from dataclasses import dataclass
@@ -12,7 +13,7 @@ from typing import Any
 
 from .concurrency import bounded_map
 from .engine import GameConfig
-from .local_runner import RunnerResult
+from .local_runner import PersistentAgentPool, RunnerResult
 from .match_worker import run_match
 from .replay import atomic_write_json, organizer_trace
 from .resources import HostAdmission, ResourceLimits, ResourcePool
@@ -88,15 +89,28 @@ class Worker:
         if gpu and count * limits.gpu_bytes / 1024**3 > self.host_gpu_gib:
             raise ValueError("concurrent games exceed the host GPU budget")
 
-    def _execute(self, job: MatchJob) -> MatchExecution:
+    def _execute(
+        self, job: MatchJob, persistent_pool=None, reclaim_idle=None
+    ) -> MatchExecution:
         self.admission.acquire_blocking()
         try:
             if not math.isfinite(job.timeout) or job.timeout <= 0:
                 raise ValueError("decision timeout must be finite and positive")
             self._check_capacity(job.gpu, (job.config or GameConfig()).players)
             options = dict(self.runtime)
+            options["persistent_pool"] = persistent_pool
+            if (
+                persistent_pool is not None
+                and job.backend != "docker"
+                and persistent_pool.resource_token is not None
+            ):
+                persistent_pool.close()
             if job.backend == "docker":
-                options.update(resource_pool=self._docker_pool, policy=self.policy)
+                options.update(
+                    resource_pool=self._docker_pool,
+                    policy=self.policy,
+                    reclaim_idle=reclaim_idle,
+                )
                 options.setdefault(
                     "init_timeout", (self.policy or ResourceLimits()).startup_seconds
                 )
@@ -123,7 +137,7 @@ class Worker:
     ) -> Iterator[MatchExecution]:
         """Stream ordered results, holding at most capacity jobs/results in RAM.
 
-        Agent sessions and state belong to one match. Persistence happens on
+        Each executor thread owns one reusable table. Persistence happens on
         the consuming thread, so SQLite connections never cross threads.
         """
         self._check_capacity()
@@ -138,18 +152,50 @@ class Worker:
                 seen.add(job.game_id)
                 yield job
 
+        sessions = threading.local()
+        pools = []
+        pools_lock = threading.Lock()
+
+        def reclaim_idle():
+            with pools_lock:
+                snapshot = list(pools)
+            for pool in snapshot:
+                if pool.lock.acquire(blocking=False):
+                    try:
+                        pool.close()
+                    finally:
+                        pool.lock.release()
+
+        def execute(job):
+            if not hasattr(sessions, "pool"):
+                sessions.pool = PersistentAgentPool()
+                with pools_lock:
+                    pools.append(sessions.pool)
+            with sessions.pool.lock:
+                return self._execute(job, sessions.pool, reclaim_idle)
+
         store = None
         try:
             if artifacts is not None:
                 artifacts.mkdir(parents=True, exist_ok=True)
                 store = Store(artifacts / "attempts.sqlite")
             with closing(
-                bounded_map(self._execute, checked(), self.admission.capacity)
+                bounded_map(execute, checked(), self.admission.capacity)
             ) as results:
                 yield from self._persist(results, artifacts, store)
         finally:
+            errors = []
+            for pool in pools:
+                try:
+                    pool.close()
+                except Exception as exc:  # noqa: BLE001 - clean all executor tables
+                    errors.append(str(exc))
             if store is not None:
                 store.db.close()
+            if errors:
+                from .local_runner import CleanupError
+
+                raise CleanupError("; ".join(errors))
 
     def _persist(
         self,

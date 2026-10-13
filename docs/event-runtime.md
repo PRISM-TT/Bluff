@@ -55,9 +55,14 @@ confirmed finishers and award the remaining player the last position.
 position_points must contain one finite, nonnegative, non-increasing value per
 position. Defaults: [5,3,2,1] for four players; [players,...,1] otherwise.
 At the turn cap, confirmed finishers retain their rewards and unfinished players
-split the remaining position rewards equally. Ranking uses mean points; tied
-means share a rank. Alphabetical names only order tied display rows. Wins count
-confirmed first finishers; all-unfinished draws have no fabricated winner.
+split the remaining position rewards equally. Primary track ranking uses mean
+points. If teams tie, compare their victories against the immediately higher-
+ranked team; for a first-place tie, use the teams in the next lower score tier
+instead (rank 3 when exactly two teams tie for first). A victory is
+a scheduled game both teams played in which one earned more placement points.
+If still tied, compare confirmed first finishes, then team names alphabetically
+to assign unique ranks. Wins count confirmed first finishers; all-unfinished
+draws have no fabricated winner.
 
 ## Docker and ML allocation
 
@@ -111,8 +116,8 @@ one-GPU-team-per-table constraint.
 
 The CLI exposes `--gpu-mode shared --gpu-max-agents-per-device 4
 --gpu-memory-fraction 0.8`. `workers` still bounds concurrent games, and each
-agent's CPU/RAM/scratch request must also fit. Four images requesting 2 GiB RAM
-each still require 8 GiB host RAM, independently of their GPU requirements.
+agent's CPU/RAM/scratch request must also fit. Four images requesting 1 GiB RAM
+each still require 4 GiB host RAM, independently of their GPU requirements.
 The basic ML Dockerfile now accepts `--build-arg AGENT_RAM_BYTES=805306368` for
 a 768 MiB request; choose/profiling-check that request before rebuilding images.
 Existing cached image labels do not change automatically.
@@ -211,3 +216,10 @@ builds six CPU participants, preflights four-player/one-deck and eight-player/
 eight-deck lifecycle requests, runs six parallel scheduled games, verifies
 resume preserves accepted bytes, and checks container cleanup. Images go only
 to a temporary loopback registry. Keep its generated outputs private.
+
+## Fixed event ceilings
+
+Per-agent RAM and VRAM requirements cannot exceed 1 GiB. Image admission also
+checks the uncompressed Docker image size against the 1.5 GiB complete-submission
+ceiling. Source archives have the same total uncompressed ceiling. Configuration
+files cannot raise these limits. See [resource limits](resource-limits.md).

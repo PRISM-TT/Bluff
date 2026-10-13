@@ -14,7 +14,7 @@
   },
   "agent_policy": {
     "cpu": 1,
-    "ram_bytes": 4294967296,
+    "ram_bytes": 1073741824,
     "scratch_bytes": 1073741824,
     "gpu_bytes": 0,
     "max_processes": 128,

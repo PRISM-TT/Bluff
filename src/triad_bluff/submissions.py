@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from .resources import ResourceLimits
+from .limits import MAX_SUBMISSION_BYTES, validate_image_size
 
 IDENTITY = "triad-bluff-v1"
 Backend = Literal["docker", "local"]
@@ -90,6 +91,7 @@ def inspect_image(image: str, policy: ResourceLimits | None = None) -> ImageSubm
         check=True,
     )
     data = json.loads(result.stdout)[0]
+    validate_image_size(data, image)
     if data.get("Os") != "linux" or data.get("Architecture") != "amd64":
         raise ValueError("submission must be a linux/amd64 image")
     if image not in data.get("RepoDigests", []):
@@ -217,10 +219,14 @@ def resolve_backend(backend: Backend, trusted_development: bool = False) -> Back
 def safe_extract_tar(
     archive: str | Path,
     destination: str | Path,
-    max_total_bytes: int = 512 * 1024 * 1024,
-    max_file_bytes: int = 128 * 1024 * 1024,
+    max_total_bytes: int = MAX_SUBMISSION_BYTES,
+    max_file_bytes: int = MAX_SUBMISSION_BYTES,
 ) -> Path:
     """Extract a bounded source archive, rejecting traversal, links, and duplicates."""
+    if Path(archive).stat().st_size > MAX_SUBMISSION_BYTES:
+        raise ValueError("archive exceeds 1.5 GiB complete-submission limit")
+    max_total_bytes = min(max_total_bytes, MAX_SUBMISSION_BYTES)
+    max_file_bytes = min(max_file_bytes, MAX_SUBMISSION_BYTES)
     target = Path(destination).resolve()
     target.mkdir(parents=True, exist_ok=False)
     total = 0

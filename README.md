@@ -98,3 +98,9 @@ python evaluation/verify_cpu.py --output evaluation/docker-verification-cpu-new
 
 This uses a temporary loopback registry and publishes no images externally.
 The CUDA fixture and `evaluation/verify_docker.py` require a Linux/NVIDIA host.
+
+## Participant resource limits
+
+RAM is limited to **1 GiB**, GPU VRAM to **1 GiB**, and the complete submission to
+**1.5 GiB**. Existing turn-limit scoring and timing rules remain unchanged.
+See [resource limits and the Git-aware size checker](docs/resource-limits.md).

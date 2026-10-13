@@ -44,12 +44,12 @@ def test_four_gpu_agents_share_one_device_and_release_independently():
 
 
 def test_vram_headroom_blocks_overallocation_with_free_slots():
-    resources = pool(gpu_max_agents_per_device=8)
-    first = resources.acquire([request(3 * GIB)])
-    assert resources.acquire([request(2 * GIB)]) is None
+    resources = ResourcePool(16, 64 * GIB, 16 * GIB, {"GPU-A": 6 * GIB // 4}, gpu_mode="shared", gpu_max_agents_per_device=8)
+    first = resources.acquire([request(3 * GIB // 4)])
+    assert resources.acquire([request(2 * GIB // 4)]) is None
     resources.release(first[0])
     with pytest.raises(ValueError, match="GPU memory/agent capacity"):
-        resources.check_capacity([request(3 * GIB), request(2 * GIB)])
+        resources.check_capacity([request(3 * GIB // 4), request(2 * GIB // 4)])
 
 
 def test_threaded_acquisitions_cannot_oversubscribe_device():
@@ -75,11 +75,11 @@ def test_search_finds_feasible_assignment_when_greedy_packing_fails():
         16,
         64 * GIB,
         16 * GIB,
-        {"GPU-A": 7 * GIB, "GPU-B": 8 * GIB},
+        {"GPU-A": 7 * GIB // 8, "GPU-B": GIB},
         gpu_mode="shared",
         gpu_memory_fraction=1,
     )
-    reservation = resources.acquire([request(n * GIB) for n in (6, 5, 3)])
+    reservation = resources.acquire([request(n * GIB // 8) for n in (6, 5, 3)])
     assert reservation[1] == ["GPU-A", "GPU-B", "GPU-B"]
     resources.release(reservation[0])
 

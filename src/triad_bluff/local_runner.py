@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import queue
+import select
 import signal
 import subprocess
 import threading
@@ -110,6 +111,30 @@ class AgentProcess:
             raise InfrastructureError(
                 "organizer request exceeds protocol contract"
             ) from exc
+        if os.name == "posix":
+            fd = self.proc.stdin.fileno()
+            blocking = os.get_blocking(fd)
+            os.set_blocking(fd, False)
+            deadline = time.monotonic() + timeout
+            try:
+                view = memoryview(data)
+                while view:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0 or not select.select([], [fd], [], remaining)[1]:
+                        raise TimeoutError("agent request write deadline exceeded")
+                    try:
+                        count = os.write(fd, view)
+                    except BlockingIOError:
+                        continue
+                    if not count:
+                        raise BrokenPipeError("agent stdin closed")
+                    view = view[count:]
+            finally:
+                try:
+                    os.set_blocking(fd, blocking)
+                except OSError:
+                    pass
+            return
         done = threading.Event()
         errors = []
 
@@ -236,6 +261,49 @@ class AgentProcess:
             "stderr_truncated": self.stderr_truncated,
         }
 
+    def begin_game(self, stdout_limit):
+        """Reset per-match accounting before reusing this process."""
+        self.stdout_limit = stdout_limit
+        self.stdout_bytes = 0
+        self.stderr_bytes = 0
+        self.stderr_data.clear()
+        self.stderr_truncated = False
+
+
+class PersistentAgentPool:
+    """Own one reusable agent process per seat across consecutive matches."""
+
+    def __init__(self):
+        self.processes: dict[int, AgentProcess] = {}
+        self.counter = 0
+        self.docker_submissions = {}
+        self.docker_commands = {}
+        self.resource_pool = None
+        self.resource_token = None
+        self.cleanup_failed = False
+        self.lock = threading.Lock()
+
+    def next_request_id(self, game_id):
+        self.counter += 1
+        return protocol.make_request_id(game_id, self.counter)
+
+    def close(self):
+        errors = []
+        for seat, process in list(self.processes.items()):
+            self.processes.pop(seat, None)
+            try:
+                process.close()
+            except Exception as exc:  # noqa: BLE001 - close every seat before reporting cleanup errors
+                errors.append(str(exc))
+        if errors:
+            self.cleanup_failed = True
+            raise CleanupError("; ".join(errors))
+        if self.resource_token is not None and not self.cleanup_failed:
+            self.resource_pool.release(self.resource_token)
+        self.resource_token = None
+        self.docker_submissions.clear()
+        self.docker_commands.clear()
+
 
 def run_commands(
     commands,
@@ -248,6 +316,7 @@ def run_commands(
     match_timeout=600.0,
     stdout_limit=64 * 1024**2,
     admission: HostAdmission | None = None,
+    persistent_pool: PersistentAgentPool | None = None,
 ):
     config = config or engine.GameConfig()
     if set(commands) != set(range(config.players)):
@@ -266,7 +335,8 @@ def run_commands(
     ):
         raise ValueError("invalid runtime deadlines/restart budget")
     state = engine.new_game(config, seed)
-    processes = {}
+    processes = persistent_pool.processes if persistent_pool else {}
+    initialized = set()
     checkpoints = dict.fromkeys(commands)
     fallbacks = dict.fromkeys(commands, 0)
     attempts = dict.fromkeys(commands, 0)
@@ -275,16 +345,24 @@ def run_commands(
     counter = 0
     deadline = time.monotonic() + match_timeout
     expired = False
+    succeeded = False
 
     def request_id():
         nonlocal counter
+        if persistent_pool is not None:
+            return persistent_pool.next_request_id(game_id)
         counter += 1
         return protocol.make_request_id(game_id, counter)
 
     def stop(seat):
         process = processes.pop(seat, None)
         if process:
-            process.close()  # Cleanup failures are infrastructure failures.
+            try:
+                process.close()
+            except Exception as exc:
+                if persistent_pool is not None:
+                    persistent_pool.cleanup_failed = True
+                raise CleanupError(str(exc)) from exc
 
     def start(seat):
         attempts[seat] += 1
@@ -293,22 +371,53 @@ def run_commands(
             if admission
             else nullcontext()
         ):
-            process = AgentProcess(commands[seat], stdout_limit=stdout_limit)
-            processes[seat] = process
+            process = processes.get(seat)
+            if process is not None and (
+                process.command != commands[seat]
+                or process.proc.poll() is not None
+                or process.failure
+            ):
+                stop(seat)
+                process = None
+            reused = process is not None
+            if process is None:
+                process = AgentProcess(commands[seat], stdout_limit=stdout_limit)
+                processes[seat] = process
+            else:
+                process.begin_game(stdout_limit)
             req = request_id()
-            reply = process.request(
-                protocol.build_initialize(
-                    game_id, seat, req, config.max_turns, config=config.to_dict()
-                ),
-                min(init_timeout, max(0, deadline - time.monotonic())),
+            message = protocol.build_initialize(
+                game_id, seat, req, config.max_turns, config=config.to_dict()
             )
+            init_deadline = min(deadline, time.monotonic() + init_timeout)
+            try:
+                reply = process.request(
+                    message, max(0, init_deadline - time.monotonic())
+                )
+            except (BrokenPipeError, RuntimeError) as exc:
+                if not reused or (
+                    not isinstance(exc, BrokenPipeError) and str(exc) != "agent exited"
+                ):
+                    raise
+                # Older agents exit after done. Their replacement still shares
+                # this initializer's deadline and the startup admission slot.
+                stop(seat)
+                process = AgentProcess(commands[seat], stdout_limit=stdout_limit)
+                processes[seat] = process
+                reply = process.request(
+                    message, max(0, init_deadline - time.monotonic())
+                )
             error = protocol.validate_agent_response(reply, "ready", req)
             if error:
                 raise ValueError(error)
             if checkpoints[seat] is None:
                 checkpoints[seat] = reply.get("agent_state")
 
+    if persistent_pool is not None and persistent_pool.cleanup_failed:
+        raise CleanupError("persistent agent pool has uncertain cleanup")
     try:
+        for old_seat in set(processes) - set(commands):
+            stop(old_seat)
         while state.outcome is None:
             decision = engine.next_decision(state)
             seat = decision.seat
@@ -323,10 +432,11 @@ def run_commands(
             if not expired:
                 started = time.monotonic()
                 try:
-                    if seat not in processes:
+                    if seat not in processes or seat not in initialized:
                         if attempts[seat] >= max_restarts + 1:
                             raise RuntimeError("restart_budget_exhausted")
                         start(seat)
+                        initialized.add(seat)
                     req = request_id()
                     reply = processes[seat].request(
                         protocol.build_act(
@@ -367,7 +477,10 @@ def run_commands(
                 raise RuntimeError(
                     "validated action rejected: " + str(transition.error)
                 )
-        for seat, process in list(processes.items()):
+        for seat in list(initialized):
+            process = processes.get(seat)
+            if process is None:
+                continue
             try:
                 req = request_id()
                 reply = process.request(
@@ -388,13 +501,18 @@ def run_commands(
                 faults.append(
                     {"seat": seat, "phase": "FINISHED", "reason": type(exc).__name__}
                 )
+                stop(seat)
+        succeeded = True
     finally:
         cleanup_errors = []
-        for seat in list(processes):
-            try:
-                stop(seat)
-            except Exception as exc:  # noqa: BLE001 - isolate agent/transport faults and clean all sessions
-                cleanup_errors.append(str(exc))
+        if persistent_pool is None or not succeeded:
+            for seat in list(processes):
+                try:
+                    stop(seat)
+                except Exception as exc:  # noqa: BLE001 - isolate agent/transport faults and clean all sessions
+                    cleanup_errors.append(str(exc))
         if cleanup_errors:
+            if persistent_pool is not None:
+                persistent_pool.cleanup_failed = True
             raise CleanupError("; ".join(cleanup_errors))
     return RunnerResult(state, fallbacks, faults, latencies)

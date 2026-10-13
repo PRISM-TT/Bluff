@@ -24,5 +24,3 @@ for line in sys.stdin:
     else:
         response["type"] = "done"
     print(json.dumps(response), flush=True)
-    if kind == "game_over":
-        break

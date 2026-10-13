@@ -256,8 +256,13 @@ The runtime writes:
 - `traces/*.json`: complete organizer traces including private hands.
 
 Keep the plan/traces and full output directory organizer-private. At the turn
-cap, unfinished players share the remaining position rewards. Ranking uses mean
-points; tied means share rank. Wins require a confirmed first finisher.
+cap, unfinished players share the remaining position rewards. Primary track
+ranking uses mean points. Ties compare victories against the immediately higher-
+ranked team; a tie for first compares against the teams in the next lower score
+tier instead (rank 3 when exactly two teams tie for first). A
+victory means earning more placement points in a scheduled game both teams
+played. Remaining ties use confirmed first finishes, then alphabetical team
+names, yielding unique final ranks.
 
 ## 5. Resume a stopped tournament
 
@@ -420,3 +425,19 @@ tested two-game/eight-agent capacity. The completed 15-game hardware run used
 the root-level versions of these scripts; the repository copies have portable
 repository paths, GPU discovery and optional cached-image preparation. Those
 packaging adjustments were syntax checked without repeating GPU games.
+
+## Fixed participant limits and source checks
+
+Per-agent RAM and GPU VRAM are capped at 1 GiB. Complete source archives and
+Docker images are capped at 1.5 GiB; existing turn limits and scoring stay unchanged.
+Use the trusted organizer checker against the participant checkout:
+
+```sh
+python tools/check_submission_size.py --repo /path/to/participant --revision FROZEN_SHA --image REGISTRY/TEAM@sha256:DIGEST
+```
+
+Run from this organizer repository. The source check respects Git ignore rules;
+tracked files always count. Fetch/materialize every frozen LFS asset before packaging.
+See [resource limits](docs/resource-limits.md). Old cached images with larger resource
+labels must be rebuilt before admission; historical rehearsal reports are not the
+current resource policy.

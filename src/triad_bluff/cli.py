@@ -64,7 +64,7 @@ def _execution_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--backend", choices=["docker", "local"], default="docker")
     parser.add_argument("--trusted-development", action="store_true")
     parser.add_argument(
-        "--gpu", action="store_true", help="allow GPU images up to 8 GiB each"
+        "--gpu", action="store_true", help="allow GPU images up to 1 GiB VRAM each"
     )
     parser.add_argument(
         "--gpu-device",
@@ -171,7 +171,7 @@ def _matches(args: argparse.Namespace) -> int:
     )
     pool = None
     try:
-        policy = ResourceLimits(gpu_bytes=8 * 1024**3 if args.gpu else 0)
+        policy = ResourceLimits(gpu_bytes=1024**3 if args.gpu else 0)
         if args.backend == "docker":
             devices = {}
             for raw in args.gpu_device:

@@ -43,12 +43,12 @@ def test_resource_ledger_excludes_another_process_and_retains_quarantine(tmp_pat
     pool = ResourcePool(
         1, 4 * 1024**3, 1024**3, {"GPU-A": 8 * 1024**3}, lock_dir=tmp_path
     )
-    requirement = ResourceLimits(gpu_bytes=8 * 1024**3)
+    requirement = ResourceLimits(gpu_bytes=1024**3)
     token, _ = pool.acquire([requirement])
     code = """import sys
 from triad_bluff.resources import ResourcePool, ResourceLimits
 p=ResourcePool(1,4*1024**3,1024**3,{'GPU-A':8*1024**3},lock_dir=sys.argv[1])
-assert p.acquire([ResourceLimits(gpu_bytes=8*1024**3)]) is None
+assert p.acquire([ResourceLimits(gpu_bytes=1024**3)]) is None
 p.close()
 """
     try:

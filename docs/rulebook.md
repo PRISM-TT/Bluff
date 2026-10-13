@@ -49,8 +49,27 @@ Default four-player scoring is:
 
 Other events can configure a different number of players and a fixed, non-increasing reward for each placement. At the turn limit, unfinished players share the rewards for the places still open. For example, with default scoring, if only the first player has finished, the other three each receive 2 points (the remaining 3 + 2 + 1 points divided three ways).
 
+## Tournament ranking
+
+Final track standings use mean placement points across the scheduled games. If
+teams tie, compare their victories in games against the immediately higher-
+ranked team. For a tie for first, compare victories against teams in the next
+lower score tier instead (rank 3 when exactly two teams tie for first). A victory means earning more placement points than that opponent in a
+game they both played. If still tied, compare confirmed first finishes, then
+team names alphabetically. Final track ranks are unique.
+
 ## Information and event handling
 
 You can see your hand, public claims and counts, player hand sizes, pile size, challenge results, and confirmed finishes. Other players' hands, hidden pile cards, and sealed challenge choices are private. A claim accepted without a challenge is not proof that it was truthful.
 
 In SDK or event play, a malformed, missing, late, or illegal agent response is replaced by a deterministic legal fallback. On a placement fault, the fallback places one lowest-ranked card and declares its actual rank; on a challenge fault, it accepts. A permitted bluff is a legal move, not a protocol fault. See the SDK's [rules and evaluation guide](../../bluffSDK/docs/rules-evaluation.md) and [protocol guide](../../bluffSDK/docs/protocol.md) for submission behavior.
+
+## Execution and submission limits
+
+Algorithms and non-language ML models have the same limits: **1 GiB RAM**,
+**1 GiB GPU VRAM** when using a GPU, and **1.5 GiB** for the complete frozen
+submission and final runtime image. These are binary units (GiB); source size
+is measured without Git metadata and image size includes runtime dependencies.
+The existing configured turn limit and sharing of remaining placement points
+remain in effect; there is no new one-point penalty. See
+[resource limits](resource-limits.md) for enforcement and the pre-submission checker.

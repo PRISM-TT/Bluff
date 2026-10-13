@@ -156,7 +156,7 @@ class AllocationTests(unittest.TestCase):
         pool = ResourcePool(
             8, 32 * 1024**3, 8 * 1024**3, {"GPU-A": 16 * 1024**3, "GPU-B": 8 * 1024**3}
         )
-        req = ResourceLimits(gpu_bytes=8 * 1024**3)
+        req = ResourceLimits(gpu_bytes=1024**3)
         first = pool.acquire([req, req])
         self.assertEqual(len(set(first[1])), 2)
         self.assertIsNone(pool.acquire([req]))
@@ -192,13 +192,14 @@ class AllocationTests(unittest.TestCase):
                 "protocol": "1.0",
                 "runtime": "2",
                 "cpu": "1",
-                "ram-bytes": "4294967296",
+                "ram-bytes": "1073741824",
                 "scratch-bytes": "1073741824",
                 "gpu": "false",
                 "gpu-bytes": "0",
             }.items()
         }
         data = {
+            "Size": 1000,
             "Os": "linux",
             "Architecture": "amd64",
             "RepoDigests": [IMAGE],
@@ -212,7 +213,7 @@ class AllocationTests(unittest.TestCase):
         with patch(
             "triad_bluff.submissions.subprocess.run",
             return_value=subprocess.CompletedProcess([], 0, json.dumps([data])),
-        ):
+        ), patch("triad_bluff.limits.uncompressed_image_size", return_value=1000):
             self.assertEqual(inspect_image(IMAGE).limits.cpu, 1)
             labels["org.triad-bluff.cpu"] = "nan"
             with (
@@ -409,7 +410,7 @@ class EventTests(unittest.TestCase):
     def test_scoreboard_ties_have_no_fabricated_winner(self):
         record = {"points": {"A": 2.75, "B": 2.75}, "winner": None, "fallbacks": {}}
         rows = scoreboard([record], ["A", "B"])
-        self.assertEqual([r["rank"] for r in rows], [1, 1])
+        self.assertEqual([r["rank"] for r in rows], [1, 2])
         self.assertEqual([r["wins"] for r in rows], [0, 0])
 
     def test_event_persistence_resume_and_config_freeze(self):

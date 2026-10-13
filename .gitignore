@@ -30,3 +30,5 @@ uploads/
 /evaluation/gpu-parallel-*/
 /evaluation/parallel-gpu-console.log
 /evaluation/parallel-gpu-report-console.json
+
+reports/

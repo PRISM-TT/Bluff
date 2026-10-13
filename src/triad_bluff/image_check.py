@@ -14,7 +14,7 @@ def main():
     parser.add_argument("--players", type=int, default=4)
     parser.add_argument("--decks", type=int, default=1)
     parser.add_argument("--cpu-limit", type=float, default=1)
-    parser.add_argument("--ram-limit", type=int, default=4 * 1024**3)
+    parser.add_argument("--ram-limit", type=int, default=1024**3)
     parser.add_argument("--gpu-device", help="exclusive host GPU/MIG identifier")
     parser.add_argument(
         "--gpu-memory",
@@ -26,7 +26,8 @@ def main():
     if bool(args.gpu_device) != bool(args.gpu_memory):
         parser.error("--gpu-device and --gpu-memory must be supplied together")
     policy = ResourceLimits(
-        cpu=args.cpu_limit, ram_bytes=args.ram_limit, gpu_bytes=args.gpu_memory
+        cpu=args.cpu_limit, ram_bytes=args.ram_limit,
+        gpu_bytes=min(args.gpu_memory, 1024**3)
     )
     image = inspect_image(args.image, policy)
     pool = ResourcePool(
