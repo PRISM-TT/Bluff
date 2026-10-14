@@ -1,0 +1,55 @@
+name: Publish shared Bluff ML base
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/publish-bluff-base-20261014]
+    paths: [.github/workflows/publish-bluff-base.yml]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Build the approved runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > Dockerfile <<'DOCKERFILE'
+          # Build once, publish, and approve the resulting linux/amd64 repository digest.
+          # Pin PYTHON_BASE to a repository digest for repeatable organizer rebuilds.
+          ARG PYTHON_BASE=python:3.11-slim
+          FROM ${PYTHON_BASE}
+          ARG TORCH_VERSION=2.6.0
+          ARG TORCH_INDEX=https://download.pytorch.org/whl/cu124
+          RUN pip install --no-cache-dir "torch==${TORCH_VERSION}" --index-url "${TORCH_INDEX}" \
+              && mkdir -p /opt/bluff-runtime \
+              && pip freeze > /opt/bluff-runtime/requirements.frozen.txt
+          ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PYTHONIOENCODING=utf-8 HOME=/tmp
+          WORKDIR /app
+          DOCKERFILE
+          docker build --platform linux/amd64 -t bluff-ml-base:20261014 .
+      - name: Publish to the repository owner's GHCR namespace
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          runtime_repository="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/bluff-ml-base"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag bluff-ml-base:20261014 "$runtime_repository:20261014"
+          docker push "$runtime_repository:20261014"
+          docker image inspect "$runtime_repository:20261014" \
+            --format '{{range .RepoDigests}}{{println .}}{{end}}' \
+            | tee digest.txt
+          {
+            echo '### Published Bluff dependency base'
+            echo '```'
+            cat digest.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          docker logout ghcr.io
