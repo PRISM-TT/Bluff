@@ -41,3 +41,4 @@ uploads/
 /evaluation/parallel-gpu-report-console.json
 
 reports/
+/evaluation/shared-base-verification*/

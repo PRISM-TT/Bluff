@@ -62,6 +62,10 @@ def _execution_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--host-ram-gib", type=float, default=50.0)
     parser.add_argument("--host-gpu-gib", type=float, default=48.0)
     parser.add_argument("--backend", choices=["docker", "local"], default="docker")
+    parser.add_argument(
+        "--approved-base", action="append", default=[],
+        help="organizer-approved dependency base digest; repeat for multiple bases",
+    )
     parser.add_argument("--trusted-development", action="store_true")
     parser.add_argument(
         "--gpu", action="store_true", help="allow GPU images up to 1 GiB VRAM each"
@@ -173,6 +177,22 @@ def _matches(args: argparse.Namespace) -> int:
     try:
         policy = ResourceLimits(gpu_bytes=1024**3 if args.gpu else 0)
         if args.backend == "docker":
+            from .submissions import inspect_image
+
+            inspected = {}
+
+            def inspect_entry(image):
+                if image not in inspected:
+                    inspected[image] = inspect_image(
+                        image, policy, approved_bases=args.approved_base
+                    )
+                return inspected[image]
+
+            # Jobs are lazy: they receive the inspected submissions below.
+            if isinstance(entries, list):
+                entries = [inspect_entry(image) for image in entries]
+            else:
+                entries = {team: inspect_entry(image) for team, image in entries.items()}
             devices = {}
             for raw in args.gpu_device:
                 device, size = raw.rsplit("=", 1)

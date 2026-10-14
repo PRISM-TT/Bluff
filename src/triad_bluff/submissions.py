@@ -13,8 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from .resources import ResourceLimits
 from .limits import MAX_SUBMISSION_BYTES, validate_image_size
+from .resources import ResourceLimits
 
 IDENTITY = "triad-bluff-v1"
 Backend = Literal["docker", "local"]
@@ -80,7 +80,9 @@ class ImageSubmission:
     limits: ResourceLimits
 
 
-def inspect_image(image: str, policy: ResourceLimits | None = None) -> ImageSubmission:
+def inspect_image(
+    image: str, policy: ResourceLimits | None = None, approved_bases=()
+) -> ImageSubmission:
     validate_image_reference(image)
     policy = policy or ResourceLimits()
     result = subprocess.run(
@@ -91,7 +93,7 @@ def inspect_image(image: str, policy: ResourceLimits | None = None) -> ImageSubm
         check=True,
     )
     data = json.loads(result.stdout)[0]
-    validate_image_size(data, image)
+    validate_image_size(data, image, approved_bases)
     if data.get("Os") != "linux" or data.get("Architecture") != "amd64":
         raise ValueError("submission must be a linux/amd64 image")
     if image not in data.get("RepoDigests", []):

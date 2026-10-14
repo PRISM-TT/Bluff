@@ -67,9 +67,11 @@ In SDK or event play, a malformed, missing, late, or illegal agent response is r
 ## Execution and submission limits
 
 Algorithms and non-language ML models have the same limits: **1 GiB RAM**,
-**1 GiB GPU VRAM** when using a GPU, and **1.5 GiB** for the complete frozen
-submission and final runtime image. These are binary units (GiB); source size
-is measured without Git metadata and image size includes runtime dependencies.
+**1 GiB GPU VRAM** when using a GPU, and **1.5 GiB** for the frozen
+code/assets submission. These are binary units (GiB); source size excludes Git
+metadata. Organizer-approved dependency base layers can be exempt from image
+accounting; all participant-added layers count. Without approved bases, the
+legacy full-image ceiling applies.
 The existing configured turn limit and sharing of remaining placement points
 remain in effect; there is no new one-point penalty. See
 [resource limits](resource-limits.md) for enforcement and the pre-submission checker.

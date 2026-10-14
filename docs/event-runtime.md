@@ -219,7 +219,9 @@ to a temporary loopback registry. Keep its generated outputs private.
 
 ## Fixed event ceilings
 
-Per-agent RAM and VRAM requirements cannot exceed 1 GiB. Image admission also
-checks the uncompressed Docker image size against the 1.5 GiB complete-submission
-ceiling. Source archives have the same total uncompressed ceiling. Configuration
-files cannot raise these limits. See [resource limits](resource-limits.md).
+Per-agent RAM and VRAM requirements cannot exceed 1 GiB. Source archives and
+participant code/assets must fit 1.5 GiB. Set the top-level `approved_bases` list
+to immutable organizer dependency-base digests to exclude verified base layers
+from image accounting. All added layers count; without approved bases, the full
+image must fit 1.5 GiB. See [shared-base setup](../deploy/shared-base/README.md) and
+[resource limits](resource-limits.md).

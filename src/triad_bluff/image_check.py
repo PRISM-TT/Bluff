@@ -11,6 +11,10 @@ from .submissions import inspect_image
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("image", help="locally available repository@sha256:digest")
+    parser.add_argument(
+        "--approved-base", action="append", default=[],
+        help="organizer-approved dependency base digest; repeat for multiple bases",
+    )
     parser.add_argument("--players", type=int, default=4)
     parser.add_argument("--decks", type=int, default=1)
     parser.add_argument("--cpu-limit", type=float, default=1)
@@ -29,7 +33,7 @@ def main():
         cpu=args.cpu_limit, ram_bytes=args.ram_limit,
         gpu_bytes=min(args.gpu_memory, 1024**3)
     )
-    image = inspect_image(args.image, policy)
+    image = inspect_image(args.image, policy, approved_bases=args.approved_base)
     pool = ResourcePool(
         policy.cpu,
         policy.ram_bytes,

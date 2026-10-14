@@ -290,9 +290,16 @@ def _dispatch_event(
         }
         atomic_write_json(plan_path, plan)
     # Reinspect/preflight every submitted digest, including on resume.
-    submissions = {
-        entry["team"]: inspect_image(entry["image"], policy) for entry in entries
+    approved_bases = manifest.get("approved_bases", [])
+    if not isinstance(approved_bases, list):
+        raise TypeError("approved_bases must be a list of immutable base digests")
+    # Inspect each distinct image once; cloned teams can share its frozen bytes.
+    inspected = {
+        image: inspect_image(image, policy, approved_bases=approved_bases)
+        if approved_bases else inspect_image(image, policy)
+        for image in dict.fromkeys(entry["image"] for entry in entries)
     }
+    submissions = {entry["team"]: inspected[entry["image"]] for entry in entries}
     for item in submissions.values():
         preflight(item, config, pool, admission)
     # Fail before launching matches if any complete table cannot fit the host.
