@@ -26,6 +26,15 @@ uploads/
 
 # Local verification/admission journals and batch SQLite artifacts.
 *.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db-wal
+*.db-shm
+*.key
+*.pem
+.env
+.env.*
+!.env.example
 /.bluff-host-resources/
 /evaluation/gpu-parallel-*/
 /evaluation/parallel-gpu-console.log

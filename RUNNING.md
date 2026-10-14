@@ -28,7 +28,7 @@ the image to update its labels. GPU sharing has not been hardware-rehearsed.
 See [GPU sharing details](docs/event-runtime.md#sharing-one-gpu-across-agents).
 Changing this policy requires a fresh host ledger and new event output.
 
-The future event command is `python -m triad_bluff.event event.shared.json
+The future event command is `uv run --locked python -m triad_bluff.event event.shared.json
 --output event-output/shared-run-001`. It was not executed for this change.
 
 The organizer supports native Windows and POSIX hosts using Docker Linux
@@ -47,8 +47,8 @@ To rehearse the merged runtime with two workers and check its GPU and resume
 boundaries, run from this repository:
 
 ```powershell
-python evaluation/verify_docker.py --workers 2 --output evaluation/docker-verification-new
-python evaluation/check_docker_edges.py --output evaluation/docker-verification-new
+uv run --locked python evaluation/verify_docker.py --workers 2 --output evaluation/docker-verification-new
+uv run --locked python evaluation/check_docker_edges.py --output evaluation/docker-verification-new
 ```
 
 ## Fresh GitHub checkout
@@ -68,11 +68,11 @@ git clone --branch event-runtime-docker-standardization-prism https://github.com
 $env:PATH = "$env:LOCALAPPDATA\Programs\DockerDesktop\resources\bin;" + $env:PATH
 $env:PYTHONPATH = "$PWD\src"
 docker desktop start
-python evaluation/verify_docker.py --output evaluation/docker-verification
+uv run --locked python evaluation/verify_docker.py --output evaluation/docker-verification
 $config = Get-Content evaluation/docker-verification/event.json -Raw | ConvertFrom-Json
 $config.appearances = 100
 $config | ConvertTo-Json -Depth 20 | Set-Content event.local.json -Encoding utf8
-python -m triad_bluff.event event.local.json --output event-output/run-001
+uv run --locked python -m triad_bluff.event event.local.json --output event-output/run-001
 ```
 
 The verification helper requires an NVIDIA CUDA GPU and enough RAM for this
@@ -109,7 +109,7 @@ and repeat `docker info`. Python is already installed on this system.
 ## 2. Run 100 appearances per agent
 
 ```powershell
-python -m triad_bluff.event event.local.json --output event-output/run-001
+uv run --locked python -m triad_bluff.event event.local.json --output event-output/run-001
 ```
 
 This runs only the agents listed in `teams`, against one another. Tables,
@@ -156,7 +156,7 @@ $json = $config | ConvertTo-Json -Depth 20
 After changing configuration, start a **new output directory**:
 
 ```powershell
-python -m triad_bluff.event event.local.json --output event-output/run-002
+uv run --locked python -m triad_bluff.event event.local.json --output event-output/run-002
 ```
 
 For a new randomized round without changing configuration, also use a new output
@@ -164,7 +164,7 @@ directory. You can generate a unique name automatically:
 
 ```powershell
 $runDir = 'event-output/run-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
-python -m triad_bluff.event event.local.json --output $runDir
+uv run --locked python -m triad_bluff.event event.local.json --output $runDir
 ```
 
 ### Configuration reference
@@ -215,7 +215,7 @@ $config.game.players = 5
 $config.game.position_points = @(7, 5, 3, 1, 0)
 $config.host.cpu = 5
 $config | ConvertTo-Json -Depth 20 | Set-Content event.local.json -Encoding utf8
-python -m triad_bluff.event event.local.json --output event-output/five-player-001
+uv run --locked python -m triad_bluff.event event.local.json --output event-output/five-player-001
 ```
 
 All current images request one CPU each, so five players need a host CPU budget
@@ -272,7 +272,7 @@ Repeat the **same command**, with the same configuration, images and organizer
 code:
 
 ```powershell
-python -m triad_bluff.event event.local.json --output event-output/run-001
+uv run --locked python -m triad_bluff.event event.local.json --output event-output/run-001
 ```
 
 Accepted games are verified and skipped. A completed round is checked and its
@@ -282,7 +282,7 @@ directory is rejected; use a new output directory for changes.
 To check the previously completed five-game verification round:
 
 ```powershell
-python -m triad_bluff.event evaluation/docker-verification/event.json --output evaluation/docker-verification/round
+uv run --locked python -m triad_bluff.event evaluation/docker-verification/event.json --output evaluation/docker-verification/round
 ```
 
 After a crash, if `.event.lock` remains, verify the old event Python process is
@@ -335,7 +335,7 @@ separate CPU-image check:
 
 ```powershell
 $config = Get-Content event.local.json -Raw | ConvertFrom-Json
-python -m triad_bluff.image_check $config.teams[0].image --players 4 --decks 1
+uv run --locked python -m triad_bluff.image_check $config.teams[0].image --players 4 --decks 1
 ```
 
 For the current ML image:
@@ -343,7 +343,7 @@ For the current ML image:
 ```powershell
 $config = Get-Content event.local.json -Raw | ConvertFrom-Json
 $mlImage = ($config.teams | Where-Object team -eq 'ml').image
-python -m triad_bluff.image_check $mlImage --gpu-device GPU-d769a7c3-698c-8cb8-4a66-f7dfc9c97cdf --gpu-memory 6439305216
+uv run --locked python -m triad_bluff.image_check $mlImage --gpu-device GPU-d769a7c3-698c-8cb8-4a66-f7dfc9c97cdf --gpu-memory 6439305216
 ```
 
 ## 7. Rebuild images / rerun verification
@@ -352,7 +352,7 @@ This builds all five images, trains the basic ML fixture, starts a temporary loc
 registry, pins the resulting digests, proves CUDA and runs a five-game smoke round:
 
 ```powershell
-python evaluation/verify_docker.py --output evaluation/docker-verification-new
+uv run --locked python evaluation/verify_docker.py --output evaluation/docker-verification-new
 ```
 
 Use a new directory name for each new verification. The first CUDA build has
@@ -365,13 +365,13 @@ Update your event roster to the newly built image digests:
 $config = Get-Content event.local.json -Raw | ConvertFrom-Json
 $config.teams = @(Get-Content evaluation/docker-verification-new/images.json -Raw | ConvertFrom-Json)
 $config | ConvertTo-Json -Depth 20 | Set-Content event.local.json -Encoding utf8
-python -m triad_bluff.event event.local.json --output event-output/rebuilt-001
+uv run --locked python -m triad_bluff.event event.local.json --output event-output/rebuilt-001
 ```
 
 The edge-check helper targets the original verification directory:
 
 ```powershell
-python evaluation/check_docker_edges.py
+uv run --locked python evaluation/check_docker_edges.py
 ```
 
 Run the complete runtime test suite with real Docker integration:
@@ -379,7 +379,7 @@ Run the complete runtime test suite with real Docker integration:
 ```powershell
 $config = Get-Content event.local.json -Raw | ConvertFrom-Json
 $env:BLUFF_TEST_IMAGE = ($config.teams | Where-Object team -eq 'own').image
-python -m unittest discover -s tests -p test_runtime_unittest.py -v
+uv run --locked python -m unittest discover -s tests -p test_runtime_unittest.py -v
 ```
 
 Further details: `docs/event-runtime.md`,
@@ -400,9 +400,9 @@ support enabled:
 
 ```powershell
 $env:BLUFF_LOAD_OUTPUT = Join-Path $PWD "evaluation/gpu-parallel-fresh-run"
-python evaluation/prepare_parallel_gpu.py
-python evaluation/run_parallel_gpu.py > evaluation/parallel-gpu-console.log 2>&1
-python evaluation/report_parallel_gpu.py
+uv run --locked python evaluation/prepare_parallel_gpu.py
+uv run --locked python evaluation/run_parallel_gpu.py > evaluation/parallel-gpu-console.log 2>&1
+uv run --locked python evaluation/report_parallel_gpu.py
 ```
 
 Preparation requires at least eight Docker CPUs, seven GiB Docker RAM, and GPU
@@ -435,7 +435,7 @@ Docker images are capped at 1.5 GiB; existing turn limits and scoring stay uncha
 Use the trusted organizer checker against the participant checkout:
 
 ```sh
-python tools/check_submission_size.py --repo /path/to/participant --revision FROZEN_SHA --image REGISTRY/TEAM@sha256:DIGEST
+uv run --locked python tools/check_submission_size.py --repo /path/to/participant --revision FROZEN_SHA --image REGISTRY/TEAM@sha256:DIGEST
 ```
 
 Run from this organizer repository. The source check respects Git ignore rules;

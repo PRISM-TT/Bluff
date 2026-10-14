@@ -14,10 +14,10 @@ Pull every submitted digest before execution on a Linux/amd64 Docker host.
 
 ```powershell
 $env:PYTHONPATH="Bluff/src"
-python -m triad_bluff.event Bluff/examples/event.json --output event-output
+uv run --locked python -m triad_bluff.event Bluff/examples/event.json --output event-output
 ```
 
-Linux equivalent: `PYTHONPATH=Bluff/src python -m triad_bluff.event
+Linux equivalent: `uv run --locked python -m triad_bluff.event
 Bluff/examples/event.json --output event-output` (one command line).
 
 Each roster team is included exactly appearances times. A game has game.players
@@ -191,8 +191,8 @@ results until all scheduled games are accepted.
 
 ```powershell
 $env:PYTHONPATH="Bluff/src"
-python -m unittest discover -s Bluff/tests -p test_runtime_unittest.py -v
-python tools/update_contracts.py
+uv run --locked python -m unittest discover -s Bluff/tests -p test_runtime_unittest.py -v
+uv run --locked python tools/update_contracts.py
 python bluffSDK/tools/check.py
 python bluffSDK/tools/check_contract.py
 ```
@@ -211,7 +211,7 @@ and `npm ci && npm test` in `bluffSDK/templates/typescript`. CI includes these
 checks. The original Windows/CUDA report is historical evidence for the older
 PR; it does not certify this port. POSIX is required for organizer file locks.
 
-`python evaluation/verify_cpu.py --output evaluation/docker-verification-cpu-new`
+`uv run --locked python evaluation/verify_cpu.py --output evaluation/docker-verification-cpu-new`
 builds six CPU participants, preflights four-player/one-deck and eight-player/
 eight-deck lifecycle requests, runs six parallel scheduled games, verifies
 resume preserves accepted bytes, and checks container cleanup. Images go only

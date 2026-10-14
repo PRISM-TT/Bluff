@@ -10,7 +10,7 @@ installer, after verifying a valid Docker Inc Authenticode signature. The
 installation script is `evaluation/install_docker.ps1`. Docker Desktop and its
 Linux engine were started successfully without a reboot.
 
-Run `python evaluation/verify_docker.py` from the repository root with Docker
+Run `uv run --locked python evaluation/verify_docker.py` from the repository root with Docker
 Desktop running. The helper adds the per-user Docker CLI directory to its own
 PATH. It builds the existing own and benchmark participants, SDK wrappers for
 heuristic/random policies, and the new basic CUDA ML participant.
@@ -22,7 +22,7 @@ To resume the recorded round in the current Windows shell:
 ```powershell
 $env:PATH = "$env:LOCALAPPDATA\Programs\DockerDesktop\resources\bin;" + $env:PATH
 $env:PYTHONPATH = "$PWD\src"
-python -m triad_bluff.event evaluation/docker-verification/event.json --output evaluation/docker-verification/round
+uv run --locked python -m triad_bluff.event evaluation/docker-verification/event.json --output evaluation/docker-verification/round
 ```
 
 The CPU images use build-time labels for 256 MiB RAM / 64 MiB scratch; defaults
@@ -61,7 +61,7 @@ or verify accepted results. To start a fresh round, use a different `--output`
 directory. Rebuilding changes image digests; do not substitute new images into
 an existing frozen round.
 
-After the initial helper completes, run `python evaluation/check_docker_edges.py`
+After the initial helper completes, run `uv run --locked python evaluation/check_docker_edges.py`
 for eight-player/eight-deck lifecycle checks on all five images, a CUDA-missing
 negative test, resume integrity and a check that no agent containers remain.
 

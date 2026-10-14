@@ -6,10 +6,9 @@ the process runner used by evaluation. The engine is standard-library-only;
 FastAPI is optional.
 
 ```bash
-python -m venv .venv
-.venv/bin/pip install -e '.[dev]'
-PYTHONPATH=src python -m pytest
-PYTHONPATH=src python -m triad_bluff.cli simulate --seed 7
+uv sync --locked --extra dev
+uv run --locked pytest
+uv run --locked python -m triad_bluff.cli simulate --seed 7
 ```
 
 The engine is authoritative. Participant programs receive only the observation
@@ -26,7 +25,7 @@ private benchmark agent is in `../bluffEngine`.
 Run independent protocol matches through a bounded thread pool:
 
 ```bash
-PYTHONPATH=src python -m triad_bluff.cli match --backend local --trusted-development \
+uv run --locked python -m triad_bluff.cli match --backend local --trusted-development \
   --cmd "python3 /path/to/agent.py" --games 10000 --concurrency 2
 ```
 
@@ -47,7 +46,7 @@ to frozen Docker images, or to argv arrays for trusted local development:
 ```
 
 ```bash
-PYTHONPATH=src python -m triad_bluff.cli evaluate --entries entries.json \
+uv run --locked python -m triad_bluff.cli evaluate --entries entries.json \
   --appearances 1000 --concurrency 2 --artifacts data/final
 ```
 
@@ -72,7 +71,7 @@ For an official resumable tournament, edit the roster and host capacity in
 and run:
 
 ```bash
-PYTHONPATH=src python -m triad_bluff.cli event examples/event.json --output event-output
+uv run --locked python -m triad_bluff.cli event examples/event.json --output event-output
 ```
 
 The event command uses the same bounded Worker and startup admission as
@@ -93,7 +92,7 @@ contract.
 CPU Docker rehearsal (six participants, parallel games and resume):
 
 ```bash
-python evaluation/verify_cpu.py --output evaluation/docker-verification-cpu-new
+uv run --locked python evaluation/verify_cpu.py --output evaluation/docker-verification-cpu-new
 ```
 
 This uses a temporary loopback registry and publishes no images externally.

@@ -25,9 +25,9 @@ quoted Windows executable paths. CI now tests Windows and Linux.
 Commands from the organizer repository (after setting Docker PATH/PYTHONPATH):
 
 ```sh
-python -m pytest -o addopts='' -q
-python evaluation/verify_docker.py --workers 2 --output evaluation/docker-verification-merge-final
-python evaluation/check_docker_edges.py --output evaluation/docker-verification-merge-final
+uv run --locked pytest -o addopts='' -q
+uv run --locked python evaluation/verify_docker.py --workers 2 --output evaluation/docker-verification-merge-final
+uv run --locked python evaluation/check_docker_edges.py --output evaluation/docker-verification-merge-final
 ```
 
 For the first command, set `BLUFF_TEST_IMAGE` to the rebuilt own-agent image
@@ -67,8 +67,8 @@ with zero faults or fallbacks. No agent or temporary registry containers remaine
 Commands:
 
 ```sh
-python evaluation/verify_cpu.py --output evaluation/docker-verification-cpu-new
-python tools/update_contracts.py
+uv run --locked python evaluation/verify_cpu.py --output evaluation/docker-verification-cpu-new
+uv run --locked python tools/update_contracts.py
 ```
 
 Generated reports, hands, seeds, traces and image digests stay in ignored private
